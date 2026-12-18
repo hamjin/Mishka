@@ -9,7 +9,7 @@ import top.yukonga.mishka.platform.ProxyState
 import top.yukonga.mishka.platform.StorageKeys
 import java.io.File
 
-/** 订阅校验使用 VPN 内核的内部出站；测速和图标仍使用 HTTP 入口。 */
+/** 订阅校验使用运行中内核的内部出站；测速和图标仍使用 HTTP 入口。 */
 class SubscriptionProxyResolver(
     private val storage: PlatformStorage,
     private val connections: MihomoConnectionManager,

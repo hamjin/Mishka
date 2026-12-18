@@ -58,7 +58,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 import kotlin.time.Instant
 
-/** 「概览」分组第二行：VPN 网卡与应用进程开销。 */
+/** 「概览」分组第二行：代理接口与应用进程开销。 */
 fun LazyListScope.systemCardsSection(
     systemInfo: SystemInfoSnapshot = SystemInfoSnapshot(),
 ) {
@@ -100,6 +100,8 @@ internal fun SystemCardsContent(
                     when (systemInfo.addressType) {
                         NetworkAddressType.Unknown -> "--"
                         NetworkAddressType.Tun -> "TUN"
+                        NetworkAddressType.Lan -> "LAN"
+                        NetworkAddressType.Wan -> "WAN"
                     },
                 )
             }

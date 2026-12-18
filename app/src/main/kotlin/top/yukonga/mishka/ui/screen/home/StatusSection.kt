@@ -46,6 +46,7 @@ import top.yukonga.mishka.BuildConfig
 import top.yukonga.mishka.R
 import top.yukonga.mishka.platform.StartupProgress
 import top.yukonga.mishka.platform.StartupStage
+import top.yukonga.mishka.platform.TunMode
 import top.yukonga.mishka.ui.component.AppSymbols
 import top.yukonga.mishka.ui.component.GlassDialogTextButton
 import top.yukonga.mishka.ui.component.blur.LocalPageBackdrop
@@ -128,6 +129,8 @@ internal fun StatusContent(
     }
 
     var showModeDialog by remember { mutableStateOf(false) }
+    val isTproxy = state.tunMode == TunMode.RootTproxy
+    val tunStackClickable = isRunning && !isTproxy
     var showTunStackDialog by remember { mutableStateOf(false) }
     val chevronModifier = Modifier
         .size(18.dp)
@@ -167,18 +170,18 @@ internal fun StatusContent(
         ) {
             Column {
                 Text(
-                    text = stringResource(R.string.home_tun),
+                    text = stringResource(if (isTproxy) R.string.home_inbound else R.string.home_tun),
                     fontSize = 13.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Text(
-                    text = tunStackLabel(state.tunStack),
+                    text = if (isTproxy) stringResource(R.string.home_inbound_tproxy, TPROXY_INBOUND_PORT) else tunStackLabel(state.tunStack),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
             }
-            if (isRunning) {
+            if (tunStackClickable) {
                 Icon(
                     imageVector = AppSymbols.ChevronForward,
                     contentDescription = null,
@@ -268,9 +271,9 @@ internal fun StatusContent(
             Card(
                 modifier = modifier,
                 insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                onClick = { if (isRunning) showTunStackDialog = true },
-                showIndication = isRunning,
-                pressFeedbackType = if (isRunning) PressFeedbackType.Sink else PressFeedbackType.None,
+                onClick = { if (tunStackClickable) showTunStackDialog = true },
+                showIndication = tunStackClickable,
+                pressFeedbackType = if (tunStackClickable) PressFeedbackType.Sink else PressFeedbackType.None,
             ) {
                 tunStackAnchorContent(Modifier)
             }
@@ -425,6 +428,9 @@ private fun ActionPalette.asButtonColors(): ButtonColors = ButtonColors(
     contentColor = content,
     disabledContentColor = content.copy(alpha = 0.5f),
 )
+
+// ROOT TPROXY 模式 mihomo tproxy-port（与 RootTproxyApplier.TPROXY_PORT 对齐，UI 仅展示用）
+private const val TPROXY_INBOUND_PORT: Int = 7895
 
 // value（mihomo 侧小写标识）to label（展示名），同时供卡片取值与选择弹窗列举
 private val MODE_OPTIONS = listOf("rule" to "Rule", "global" to "Global", "direct" to "Direct")

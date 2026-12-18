@@ -2,7 +2,7 @@
 
 # Mishka
 
-**基于 [miuix](https://github.com/miuix-kotlin-multiplatform/miuix) 和 [mihomo](https://github.com/MetaCubeX/mihomo) 的 Android VPN 客户端**
+**基于 [miuix](https://github.com/miuix-kotlin-multiplatform/miuix) 和 [mihomo](https://github.com/MetaCubeX/mihomo) 的 Android 代理客户端**
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![minSdk](https://img.shields.io/badge/minSdk-31-3DDC84?logo=android&logoColor=white)](#)
@@ -14,14 +14,15 @@
 
 ## 简介
 
-采用 [mihomo](https://github.com/MetaCubeX/mihomo) 内核的 Android VPN 客户端，UI 使用 [miuix](https://github.com/miuix-kotlin-multiplatform/miuix) 与 Jetpack Compose 构建，数据层使用 Room、Ktor 和 Koin。
+采用 [mihomo](https://github.com/MetaCubeX/mihomo) 内核的 Android 代理客户端，UI 使用 [miuix](https://github.com/miuix-kotlin-multiplatform/miuix) 与 Jetpack Compose 构建，数据层使用 Room、Ktor 和 Koin。
 
 ## 特性
 
 **代理与内核**
 
 - **VPN** —— 内置 mihomo，支持 IPv4/IPv6、系统 HTTP 代理和按包名匹配规则。
-- **分应用代理** —— 按应用选择启用或绕过 VPN。
+- **[ROOT 模式](docs/root-mode.md)** —— 在「设置 → 隧道模式」选择 ROOT TUN 或 ROOT TPROXY，支持热点共享和明文 DNS 接管。默认使用 VPN。
+- **分应用代理** —— 按应用选择启用或绕过代理。
 - **系统 DNS 同步** —— 随网络切换更新 DNS。
 
 **订阅管理**

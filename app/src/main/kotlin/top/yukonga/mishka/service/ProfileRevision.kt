@@ -32,7 +32,7 @@ class ProfileRevision private constructor(private val uuid: String, val workDir:
         private var active: ProfileRevision? = null
 
         fun requireStopped() = synchronized(leaseLock) {
-            check(active == null) { "Stop the VPN before backing up or restoring profile caches" }
+            check(active == null) { "Stop the proxy before backing up or restoring profile caches" }
         }
 
         internal fun discard(context: Context, uuid: String) = synchronized(leaseLock) {
@@ -49,7 +49,7 @@ class ProfileRevision private constructor(private val uuid: String, val workDir:
             return revision
         }
 
-        /** 调用方在 IO 持有 profileLock，直至租约交给 VPN 启动协程。 */
+        /** 调用方在 IO 持有 profileLock，直至租约交给启动协程。 */
         internal fun acquire(context: Context, subscriptionId: String): ProfileRevision {
             requireStopped()
             val imported = ProfileFileOps.getImportedDir(context, subscriptionId)

@@ -8,6 +8,7 @@ object StorageKeys {
     // 服务状态
     const val SERVICE_WAS_RUNNING = "service_was_running"
     const val SERVICE_RUNNING_BOOT = "service_running_boot"
+    const val TUN_MODE = "tun_mode"
 
     // 打开应用时自动连接。与开机自启（BootStartManager 的组件位）相互独立：后者只在关机前
     // 代理在运行时恢复，这个不看上次状态，只要有可用订阅就启动
@@ -46,6 +47,23 @@ object StorageKeys {
     // 分应用代理
     const val APP_PROXY_MODE = "app_proxy_mode"
     const val APP_PROXY_PACKAGES = "app_proxy_packages"
+
+    // ROOT 设置
+    const val ROOT_TUN_DEVICE = "root_tun_device"
+    const val ROOT_TETHER_MODE = "root_tether_mode"
+    const val ROOT_TETHER_IFACES = "root_tether_ifaces"
+
+    // sing-tun jumbo MTU + GSO 开关；默认 true（mtu=9000 + gso=true）
+    // 极端 ROM 下 TUN 到上游分片异常时可关（回退 mtu=1500、gso=false）
+    const val ROOT_TUN_JUMBO_MTU = "root_tun_jumbo_mtu"
+
+    // 仅额外强制重建 ROOT TUN 热点数据规则；DNS 与本机 TPROXY 在 attach 时始终重建。
+    const val ROOT_ATTACH_FORCE_REAPPLY = "root_attach_force_reapply"
+
+    // 上次启动时探测 xt_TPROXY 的结果（"true"/"false"/""），仅在 PROXY 或 ROOT TPROXY
+    // 路径下有值。UI 读取此 key 决定是否显示「内核不支持 TPROXY，已降级」告警。
+    // 空串表示「不适用」（BYPASS 模式 / 未启动过 PROXY）。
+    const val ROOT_TPROXY_KERNEL_CAPABLE = "root_tproxy_kernel_capable"
 
     // 代理页设置
     const val PROXY_NODE_SORT_OPTION = "proxy_node_sort_option"

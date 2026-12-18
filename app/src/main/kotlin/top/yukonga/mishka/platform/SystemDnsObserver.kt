@@ -16,8 +16,10 @@ import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.serialization.Serializable
 import java.net.Inet6Address
 
+@Serializable
 data class PhysicalNetwork(val handle: Long, val servers: List<String>) {
     companion object { val None = PhysicalNetwork(0L, emptyList()) }
 }

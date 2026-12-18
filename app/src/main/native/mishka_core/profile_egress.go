@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 const profileHandshakeTimeout = 5 * time.Second
 
 // 抽象 Unix socket 随会话销毁，不占 TCP 端口。两端都验证 UID，避免旧会话地址被其他应用接管。
-func checkProfilePeer(conn *net.UnixConn) error {
+func checkProfilePeer(conn *net.UnixConn, uid uint32) error {
 	raw, err := conn.SyscallConn()
 	if err != nil {
 		return err
@@ -28,7 +29,7 @@ func checkProfilePeer(conn *net.UnixConn) error {
 	if err = raw.Control(func(fd uintptr) { peer, _ = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) }); err != nil {
 		return err
 	}
-	if peer == nil || peer.Uid != uint32(os.Getuid()) {
+	if peer == nil || peer.Uid != uid {
 		return errors.New("profile egress peer is not this application")
 	}
 	return nil
@@ -38,6 +39,10 @@ func (s *vpnSession) startProfileEgress(name string) error {
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: name, Net: "unix"})
 	if err != nil {
 		return err
+	}
+	uid := uint32(os.Getuid())
+	if s.root != nil {
+		uid = s.root.AppUID
 	}
 	done := make(chan struct{})
 	s.profileEgressDone = done
@@ -51,16 +56,16 @@ func (s *vpnSession) startProfileEgress(name string) error {
 			if err != nil {
 				return
 			}
-			active.Go(func() { relayProfileConnection(s.ctx, conn) })
+			active.Go(func() { relayProfileConnection(s.ctx, conn, uid) })
 		}
 	}()
 	return nil
 }
 
-func relayProfileConnection(ctx context.Context, conn *net.UnixConn) {
+func relayProfileConnection(ctx context.Context, conn *net.UnixConn, uid uint32) {
 	defer conn.Close()
 	defer N.SetupContextForConn(ctx, conn)(nil)
-	if err := checkProfilePeer(conn); err != nil {
+	if err := checkProfilePeer(conn, uid); err != nil {
 		return
 	}
 	_ = conn.SetDeadline(time.Now().Add(profileHandshakeTimeout))
@@ -107,7 +112,11 @@ func dialProfileEgress(ctx context.Context, name, address string) (_ net.Conn, e
 		}
 	}()
 	defer N.SetupContextForConn(ctx, conn)(&err)
-	if err := checkProfilePeer(conn.(*net.UnixConn)); err != nil {
+	uid := uint32(os.Getuid())
+	if strings.HasPrefix(name, "@mishka-root-profile-") {
+		uid = 0
+	}
+	if err := checkProfilePeer(conn.(*net.UnixConn), uid); err != nil {
 		return nil, err
 	}
 	if _, err := io.WriteString(conn, address+"\n"); err != nil {

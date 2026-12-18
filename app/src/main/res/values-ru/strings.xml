@@ -574,4 +574,41 @@
     <string name="meta_age_copy_secret">Копировать секретный ключ</string>
     <string name="meta_age_copy_public">Копировать открытый ключ</string>
     <string name="meta_age_keygen_failed">Не удалось сгенерировать пару ключей</string>
+
+    <string name="error_root_failed">Не удалось получить Root-права</string>
+    <string name="error_tproxy_unsupported">Режим ROOT TPROXY требует модули ядра xt_TPROXY/xt_socket, которые отсутствуют на этом устройстве</string>
+    <string name="home_inbound">Входящие</string>
+    <string name="home_inbound_tproxy">TPROXY:%1$d</string>
+    <string name="settings_tun_mode">Режим туннеля</string>
+    <string name="settings_tun_vpn_summary">через VpnService</string>
+    <string name="settings_tun_root_tun_summary">собственное TUN-устройство</string>
+    <string name="settings_tun_root_tproxy_summary">iptables TPROXY</string>
+    <string name="settings_tun_mode_vpn">VPN</string>
+    <string name="settings_tun_mode_root_tun">ROOT TUN</string>
+    <string name="settings_tun_mode_root_tproxy">ROOT TPROXY</string>
+    <string name="settings_tun_device">Имя устройства TUN</string>
+    <string name="settings_dynamic_notification_summary_root_unsupported">Только в режиме VPN</string>
+    <string name="root_settings_title">Настройки ROOT</string>
+    <string name="root_settings_summary">Имя TUN-устройства, трафик клиентов точки доступа</string>
+    <string name="root_section_device">Устройство TUN</string>
+    <string name="root_section_tether">Точка доступа</string>
+    <string name="root_tether_mode_title">Трафик клиентов точки доступа</string>
+    <string name="root_tether_mode_bypass">В обход прокси</string>
+    <string name="root_tether_mode_proxy">Через прокси</string>
+    <string name="root_tether_ifaces_title">Интерфейсы точки доступа</string>
+    <string name="root_tether_ifaces_hint">По одному на строку, например wlan2</string>
+    <string name="root_tether_scan">Определить текущие интерфейсы</string>
+    <string name="root_tether_scan_scanning">Сканирование...</string>
+    <string name="root_tether_scan_empty">Активные интерфейсы точки доступа не обнаружены</string>
+    <string name="root_tether_scan_result_title">Обнаруженные интерфейсы</string>
+    <string name="root_tether_tproxy_unavailable_warning">В ядре отсутствует модуль xt_TPROXY. Используется резервный режим (меньшая скорость, но соединения работают). Для максимальной производительности TPROXY используйте ядро с поддержкой xt_TPROXY.</string>
+    <string name="root_tproxy_tether_note">В режиме TPROXY весь трафик точки доступа направляется через ядро автоматически; переключение «В обход / Через прокси» не требуется.</string>
+    <string name="root_tun_jumbo_mtu_title">Jumbo MTU и GSO</string>
+    <string name="root_tun_jumbo_mtu_summary">Агрегация больших пакетов (mtu=9000, gso=on) уменьшает системные вызовы на пакет для максимальной пропускной способности. Отключите, если восходящий канал отбрасывает фрагментированные пакеты.</string>
+    <string name="root_attach_force_reapply_title">Принудительно применять правила при переподключении</string>
+    <string name="root_attach_force_reapply_summary">Диагностика: повторно применять правила iptables при каждом подключении приложения к работающему mihomo. Включайте только если правила раздачи пропадают после переподключения.</string>
+    <string name="error_vpn_no_selected_apps">Выберите хотя бы одно установленное приложение, кроме Mishka.</string>
+    <string name="error_root_start_failed">Не удалось запустить процесс Root. Проверьте права суперпользователя и журнал ядра.</string>
+    <string name="error_root_stopped">Процесс Root или служба DNS остановлены.</string>
+    <string name="root_tproxy_summary">IPv6 и интерфейсы точки доступа</string>
 </resources>

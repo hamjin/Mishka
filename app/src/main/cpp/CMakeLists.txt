@@ -18,3 +18,13 @@ target_include_directories(mishka_jni PRIVATE "${MIHOMO_CORE_DIR}")
 target_link_libraries(mishka_jni PRIVATE log mihomo_imported)
 target_compile_options(mishka_jni PRIVATE ${MISHKA_C_OPTS})
 target_link_options(mishka_jni PRIVATE ${MISHKA_LINK_OPTS})
+
+# libmihomo_runner.so：薄 PIE 可执行 wrapper
+add_executable(mihomo_runner mihomo_wrapper.c)
+target_link_libraries(mihomo_runner PRIVATE log dl)
+set_target_properties(mihomo_runner PROPERTIES
+        OUTPUT_NAME "mihomo_runner"
+        PREFIX "lib"
+        SUFFIX ".so")
+target_compile_options(mihomo_runner PRIVATE ${MISHKA_C_OPTS} -fPIE)
+target_link_options(mihomo_runner PRIVATE ${MISHKA_LINK_OPTS} -pie -Wl,-z,now -Wl,-z,relro)

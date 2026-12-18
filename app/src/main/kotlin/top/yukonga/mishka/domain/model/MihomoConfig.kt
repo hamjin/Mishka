@@ -26,6 +26,7 @@ data class MihomoConfig(
 data class TunConfig(
     val enable: Boolean = false,
     val stack: String = "mixed",
+    val device: String = "",
 )
 
 @Serializable

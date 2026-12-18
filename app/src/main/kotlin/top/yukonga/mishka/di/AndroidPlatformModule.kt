@@ -20,7 +20,7 @@ import top.yukonga.mishka.service.ProfileUpdateScheduler
 val androidPlatformModule: Module = module {
     single { getAppDatabase(androidContext()) }
     single { PlatformStorage(androidContext()) }
-    single { PlatformSystemInfo() }
+    single { PlatformSystemInfo(androidContext()) }
     single { ProxyServiceController(androidContext()) }
     single { AppListProvider(androidContext()) }
     single { WifiPolicyController(androidContext()) }

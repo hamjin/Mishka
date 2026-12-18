@@ -24,6 +24,25 @@ object ConfigGenerator {
     )
 
     @Serializable
+    internal data class RootRequest(val session: SessionConfig, val root: RootConfig)
+
+    @Serializable
+    internal data class RootConfig(
+        val appUid: Int,
+        val device: String,
+        val jumbo: Boolean,
+        val ipv6: Boolean,
+        val includeUid: List<Int>,
+        val excludeUid: List<Int>,
+        val routeExclude: List<String>,
+        val table: Int,
+        val ruleIndex: Int,
+        val tproxyPort: Int,
+        val dnsPort: Int,
+        val geoDir: String,
+    )
+
+    @Serializable
     internal data class TunConfig(
         val gateway: String,
         val stack: String,
@@ -46,6 +65,8 @@ object ConfigGenerator {
     }
 
     internal fun encode(config: SessionConfig): String = json.encodeToString(config)
+
+    internal fun encode(config: RootRequest): String = json.encodeToString(config)
 
     fun getWorkDir(context: Context): File {
         val dir = File(context.filesDir, "mihomo")

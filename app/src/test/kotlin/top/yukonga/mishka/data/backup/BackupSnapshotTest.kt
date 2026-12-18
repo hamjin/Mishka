@@ -41,6 +41,17 @@ class BackupSnapshotTest {
     }
 
     @Test
+    fun rootSettingsExcludeKernelProbeFromBackup() {
+        val settings = mapOf(
+            StorageKeys.TUN_MODE to "root_tun",
+            StorageKeys.ROOT_TETHER_MODE to "proxy",
+            StorageKeys.ROOT_TUN_JUMBO_MTU to "false",
+        )
+        val prefs = settings + (StorageKeys.ROOT_TPROXY_KERNEL_CAPABLE to "true")
+        assertEquals(settings, BackupManager.portableStringPrefs(prefs))
+    }
+
+    @Test
     fun misspelledPendingTreeIsRejectedBeforeRestoreCanPublish() {
         val path = "files/pendng/$PROFILE_ID/config.yaml"
         val archive = archive(snapshot(pending = listOf(profile("File"))), path to "mode: rule")

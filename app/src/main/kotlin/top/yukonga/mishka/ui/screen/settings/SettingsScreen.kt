@@ -25,9 +25,11 @@ import top.yukonga.mishka.platform.BootStartManager
 import top.yukonga.mishka.platform.PlatformStorage
 import top.yukonga.mishka.platform.ProxyServiceBridge
 import top.yukonga.mishka.platform.StorageKeys
+import top.yukonga.mishka.platform.TunMode
 import top.yukonga.mishka.ui.component.AdaptiveTopAppBar
 import top.yukonga.mishka.ui.component.CardItem
 import top.yukonga.mishka.ui.component.blur.BlurredBar
+import top.yukonga.mishka.ui.component.blur.LocalPageBackdrop
 import top.yukonga.mishka.ui.component.blur.PageBackdropBox
 import top.yukonga.mishka.ui.component.blur.rememberBlurBackdrop
 import top.yukonga.mishka.ui.component.groupedCardItems
@@ -38,6 +40,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -49,6 +52,7 @@ fun SettingsScreen(
     bottomPadding: Dp = 0.dp,
     selectedRoute: Route? = null,
     onNavigateVpnSettings: () -> Unit = {},
+    onNavigateRootSettings: () -> Unit = {},
     onNavigateNetworkSettings: () -> Unit = {},
     onNavigateMetaSettings: () -> Unit = {},
     onNavigateExternalControl: () -> Unit = {},
@@ -62,6 +66,7 @@ fun SettingsScreen(
     bootStartManager: BootStartManager? = null,
     storage: PlatformStorage? = null,
     onHideTaskCardChange: ((Boolean) -> Unit)? = null,
+    isProxyRunning: Boolean = false,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     var isAutoStartEnabled by remember {
@@ -82,6 +87,13 @@ fun SettingsScreen(
     var isHideTaskCardEnabled by remember {
         mutableStateOf(storage?.getString(StorageKeys.HIDE_TASK_CARD, "false") == "true")
     }
+    var tunMode by remember(storage) { mutableStateOf(storage?.let(TunMode::read) ?: TunMode.Vpn) }
+    val tunModeItems = listOf(
+        stringResource(R.string.settings_tun_mode_vpn),
+        stringResource(R.string.settings_tun_mode_root_tun),
+        stringResource(R.string.settings_tun_mode_root_tproxy),
+    )
+
     val backdrop = rememberBlurBackdrop()
     val blurActive = backdrop != null
 
@@ -115,14 +127,45 @@ fun SettingsScreen(
             groupedCardItems(
                 keyPrefix = "settings_network",
                 items = buildList {
-                    add(CardItem("vpnSettings") {
-                        ArrowPreference(
-                            title = stringResource(R.string.settings_vpn_settings),
-                            summary = stringResource(R.string.settings_vpn_summary),
-                            onClick = onNavigateVpnSettings,
-                            holdDownState = selectedRoute is Route.VpnSettings,
+                    add(CardItem("tunMode") {
+                        GlassDropdownPreference(
+                            title = stringResource(R.string.settings_tun_mode),
+                            backdrop = LocalPageBackdrop.current,
+                            summary = when (tunMode) {
+                                TunMode.RootTun -> stringResource(R.string.settings_tun_root_tun_summary)
+                                TunMode.RootTproxy -> stringResource(R.string.settings_tun_root_tproxy_summary)
+                                else -> stringResource(R.string.settings_tun_vpn_summary)
+                            },
+                            items = tunModeItems,
+                            selectedIndex = tunMode.ordinal,
+                            onSelectedIndexChange = { index ->
+                                val mode = TunMode.entries[index]
+                                storage?.putString(StorageKeys.TUN_MODE, mode.key)
+                                tunMode = mode
+                            },
+                            enabled = !isProxyRunning,
                         )
                     })
+                    if (tunMode == TunMode.Vpn) {
+                        add(CardItem("vpnSettings") {
+                            ArrowPreference(
+                                title = stringResource(R.string.settings_vpn_settings),
+                                summary = stringResource(R.string.settings_vpn_summary),
+                                onClick = onNavigateVpnSettings,
+                                holdDownState = selectedRoute is Route.VpnSettings,
+                            )
+                        })
+                    }
+                    if (tunMode != TunMode.Vpn) {
+                        add(CardItem("rootSettings") {
+                            ArrowPreference(
+                                title = stringResource(R.string.root_settings_title),
+                                summary = stringResource(if (tunMode == TunMode.RootTun) R.string.root_settings_summary else R.string.root_tproxy_summary),
+                                onClick = onNavigateRootSettings,
+                                holdDownState = selectedRoute is Route.RootSettings,
+                            )
+                        })
+                    }
                     add(CardItem("override") {
                         ArrowPreference(
                             title = stringResource(R.string.settings_override_settings),
@@ -211,10 +254,15 @@ fun SettingsScreen(
                         })
                     }
                     add(CardItem("dynamicNotification") {
+                        val isVpnMode = tunMode == TunMode.Vpn
                         SwitchPreference(
                             title = stringResource(R.string.settings_dynamic_notification),
-                            summary = stringResource(R.string.settings_dynamic_notification_summary),
-                            checked = isDynamicNotificationEnabled,
+                            summary = stringResource(
+                                if (isVpnMode) R.string.settings_dynamic_notification_summary
+                                else R.string.settings_dynamic_notification_summary_root_unsupported
+                            ),
+                            checked = isDynamicNotificationEnabled && isVpnMode,
+                            enabled = isVpnMode,
                             onCheckedChange = { checked ->
                                 storage?.putString(StorageKeys.DYNAMIC_NOTIFICATION, if (checked) "true" else "false")
                                 isDynamicNotificationEnabled = checked

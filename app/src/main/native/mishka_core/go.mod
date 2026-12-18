@@ -12,6 +12,7 @@ require (
 	github.com/metacubex/http v0.1.8
 	github.com/metacubex/mihomo v0.0.0
 	github.com/miekg/dns v1.1.63
+	github.com/sagernet/netlink v0.0.0-20240612041022-b9a21c07ac6a
 	golang.org/x/sys v0.30.0
 )
 
@@ -110,7 +111,6 @@ require (
 	github.com/pires/go-proxyproto v0.8.0 // indirect
 	github.com/rasky/go-lzo v0.0.0-20200203143853-96a758eda86e // indirect
 	github.com/safchain/ethtool v0.3.0 // indirect
-	github.com/sagernet/netlink v0.0.0-20240612041022-b9a21c07ac6a // indirect
 	github.com/samber/lo v1.53.0 // indirect
 	github.com/sina-ghaderi/poly1305 v0.0.0-20220724002748-c5926b03988b // indirect
 	github.com/sina-ghaderi/rabaead v0.0.0-20220730151906-ab6e06b96e8c // indirect

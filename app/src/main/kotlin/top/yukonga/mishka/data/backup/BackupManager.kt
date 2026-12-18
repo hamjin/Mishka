@@ -23,6 +23,7 @@ import top.yukonga.mishka.platform.StorageKeys
 import top.yukonga.mishka.service.AppOwnedFiles
 import top.yukonga.mishka.service.ProfileFileOps
 import top.yukonga.mishka.service.ProfileRevision
+import top.yukonga.mishka.service.RootSession
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -126,6 +127,7 @@ class BackupManager(
     private suspend fun writeBackup(out: OutputStream) = ProfileProcessor.withProcessLock {
         repository.withProfileLock {
             ProfileRevision.requireStopped()
+            check(!RootSession.pending(context)) { "Stop the ROOT session before backing up or restoring" }
             val prefs = storage.dumpAll()
             val snapshot = BackupSnapshot(
                 version = BACKUP_VERSION,
@@ -185,12 +187,14 @@ class BackupManager(
 
     private suspend fun restoreBackup(input: InputStream) = ProfileProcessor.withProcessLock {
         ProfileRevision.requireStopped()
+        check(!RootSession.pending(context)) { "Stop the ROOT session before backing up or restoring" }
         val root = mihomoDir
         val staging = Files.createTempDirectory(root.toPath(), ".restore-").toFile()
         try {
             val snapshot = extractToStaging(input, staging)
             repository.withProfileLock {
                 ProfileRevision.requireStopped()
+                check(!RootSession.pending(context)) { "Stop the ROOT session before backing up or restoring" }
                 withContext(NonCancellable) {
                     swapStagedFiles(root, staging) { replaceDatabase(snapshot) }
                     snapshot.stringPrefs.forEach { (k, v) -> if (k in STRING_PREFS) storage.putString(k, v) }
@@ -409,6 +413,8 @@ class BackupManager(
             StorageKeys.WIFI_POLICY_ACTION, StorageKeys.WIFI_POLICY_NOTIFY_SWITCH,
             StorageKeys.WIFI_POLICY_HIDE_MONITOR_NOTIFICATION, StorageKeys.VPN_BYPASS_PRIVATE_NETWORK,
             StorageKeys.VPN_ALLOW_BYPASS, StorageKeys.VPN_DNS_HIJACKING, StorageKeys.VPN_SYSTEM_PROXY,
+            StorageKeys.TUN_MODE, StorageKeys.ROOT_TUN_DEVICE, StorageKeys.ROOT_TUN_JUMBO_MTU,
+            StorageKeys.ROOT_TETHER_MODE, StorageKeys.ROOT_TETHER_IFACES, StorageKeys.ROOT_ATTACH_FORCE_REAPPLY,
             StorageKeys.VPN_ALLOW_IPV6, StorageKeys.EXTERNAL_CONTROL_ALLOWED, StorageKeys.APP_PROXY_MODE,
             StorageKeys.PROXY_NODE_SORT_OPTION, StorageKeys.PROXY_GROUP_SHOW_ICONS, StorageKeys.PROXY_NODE_SINGLE_COLUMN,
             StorageKeys.DARK_MODE, StorageKeys.THEME_PURE_BLACK, StorageKeys.THEME_MONET, StorageKeys.THEME_PALETTE_STYLE,

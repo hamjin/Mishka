@@ -120,7 +120,7 @@
             </intent-filter>
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Runs the mihomo proxy core over a VPN tunnel for as long as the user keeps the proxy connected." />
+                android:value="Runs the mihomo proxy core over a VPN tunnel or a user-selected ROOT session for as long as the user keeps the proxy connected." />
         </service>
 
         <service

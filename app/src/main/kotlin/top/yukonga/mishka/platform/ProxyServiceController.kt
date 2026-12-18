@@ -15,8 +15,20 @@ import kotlinx.coroutines.launch
 import top.yukonga.mishka.R
 import top.yukonga.mishka.service.MishkaTunService
 import top.yukonga.mishka.service.ProfileFileOps
+import top.yukonga.mishka.service.RootSession
 import top.yukonga.mishka.service.TransitionWakeLock
 import top.yukonga.mishka.service.TransitionWakeLock.releaseQuietly
+
+enum class TunMode(val key: String) {
+    Vpn("vpn"), RootTun("root_tun"), RootTproxy("root_tproxy");
+
+    companion object {
+        fun read(storage: PlatformStorage): TunMode {
+            val key = storage.getString(StorageKeys.TUN_MODE, Vpn.key)
+            return entries.firstOrNull { it.key == key } ?: Vpn
+        }
+    }
+}
 
 enum class ProxyState {
     Stopped,
@@ -32,6 +44,7 @@ data class ProxyServiceStatus(
     val externalController: String = "127.0.0.1:9090",
     val errorMessage: String = "",
     val startTime: Long = 0L,
+    val tunMode: TunMode = TunMode.Vpn,
     // 发布方已自行 toast 过 errorMessage，UI 层不要重复提示
     val errorNotified: Boolean = false,
     internal val profileEgress: String? = null,
@@ -76,7 +89,7 @@ class ProxyServiceController(private val context: Context) {
     val startupProgress: StateFlow<StartupProgress?> = ProxyServiceBridge.startupProgress
 
     fun start(subscriptionId: String? = null): Boolean {
-        val id = prepareVpnStart(subscriptionId) ?: return false
+        val id = prepareStart(subscriptionId) ?: return false
         startValidated(id)
         return true
     }
@@ -84,7 +97,7 @@ class ProxyServiceController(private val context: Context) {
     internal fun restoreAfterBoot(): Boolean {
         if (!status.value.canRestore(storage.wasRunning, BootStartManager(context).isEnabled())) return false
         return try {
-            val id = prepareVpnStart(null) ?: return false
+            val id = prepareStart(null) ?: return false
             startValidated(id, MishkaTunService.ACTION_RESTORE)
             true
         } catch (e: RuntimeException) {
@@ -95,12 +108,12 @@ class ProxyServiceController(private val context: Context) {
     }
 
     fun restart(subscriptionId: String? = null): Boolean {
-        val id = prepareVpnStart(subscriptionId) ?: return false
+        val id = prepareStart(subscriptionId) ?: return false
         restartValidated(id)
         return true
     }
 
-    /** [id] 已通过订阅和 VPN 校验，别再做一次主线程磁盘 stat。 */
+    /** [id] 已通过订阅和所选模式校验，别再做一次主线程磁盘 stat。 */
     private fun startValidated(id: String, action: String = MishkaTunService.ACTION_START) {
         val intent = buildServiceIntent(action).apply {
             putExtra(EXTRA_SUBSCRIPTION_ID, id)
@@ -170,7 +183,7 @@ class ProxyServiceController(private val context: Context) {
                 if (!running) return ExternalProxyOutcome.NotRunning
         }
         val id = resolveStartSubscriptionId() ?: return ExternalProxyOutcome.StartRejected
-        if (!hasVpnPermission()) return ExternalProxyOutcome.NeedVpnPermission(id)
+        if (TunMode.read(storage) == TunMode.Vpn && !hasVpnPermission()) return ExternalProxyOutcome.NeedVpnPermission(id)
         if (action == ExternalProxyAction.Restart) {
             restartValidated(id)
             return ExternalProxyOutcome.Restarted
@@ -237,9 +250,9 @@ class ProxyServiceController(private val context: Context) {
     }
 
     // 后台与系统恢复入口没有 Activity，不能自行弹出授权框。
-    internal fun prepareVpnStart(subscriptionId: String?): String? {
+    internal fun prepareStart(subscriptionId: String?, mode: TunMode = TunMode.read(storage)): String? {
         val id = resolveStartSubscriptionId(subscriptionId) ?: return null
-        if (hasVpnPermission()) return id
+        if (mode != TunMode.Vpn || hasVpnPermission()) return id
         rejectStart(context.getString(R.string.error_vpn_permission_required))
         return null
     }
@@ -323,6 +336,10 @@ class ProxyServiceController(private val context: Context) {
         if (storage.getString(StorageKeys.AUTO_CONNECT_ON_LAUNCH, "false") == "true") {
             startableSubscriptionId()?.let { return launchAutoConnect(it) }
         }
+        if (status.value.state == ProxyState.Stopped && RootSession.pending(context)) {
+            startValidated(storage.getString(StorageKeys.ACTIVE_PROFILE_UUID, ""), MishkaTunService.ACTION_ATTACH)
+            return
+        }
         // 开机广播可能迟于首次 onResume，也可能被系统拦截。仅在确认跨开机时补启动。
         if (storage.wasRunning && rebootedSince(storage.runningBoot, context.bootCount())) {
             restoreAfterBoot()
@@ -334,7 +351,7 @@ class ProxyServiceController(private val context: Context) {
      * 打断；VPN 缺授权时弹系统授权框，授权回调（MainActivity 的 launcher）会重新发起启动。
      */
     private fun launchAutoConnect(id: String) {
-        val permissionIntent = VpnService.prepare(context)
+        val permissionIntent = if (TunMode.read(storage) == TunMode.Vpn) VpnService.prepare(context) else null
         if (permissionIntent == null) {
             startValidated(id)
         } else {
