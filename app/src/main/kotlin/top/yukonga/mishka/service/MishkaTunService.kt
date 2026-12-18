@@ -157,7 +157,6 @@ class MishkaTunService : VpnService() {
                             }
                         }
                         ACTION_REFRESH -> if (ProxyServiceBridge.state.value.state == ProxyState.Running) {
-                            dynamicNotification.stop()
                             dynamicNotification.startOrFallbackStatic(storage, ProxyServiceBridge.state.value.tunMode)
                         }
                     }

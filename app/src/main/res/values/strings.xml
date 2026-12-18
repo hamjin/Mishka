@@ -16,7 +16,7 @@
     <!-- VPN Notifications -->
     <string name="notification_loading">Starting…</string>
     <string name="notification_running_title">Mishka Running</string>
-    <string name="notification_running_content">VPN connected</string>
+    <string name="notification_running_content">Mode: %1$s</string>
     <string name="notification_wifi_policy_title">Wi-Fi Auto Switch</string>
     <string name="notification_wifi_policy_service_content">Waiting for Wi-Fi changes</string>
     <string name="notification_wifi_policy_stop_enter">Matched Wi-Fi, proxy service stopped</string>
@@ -586,7 +586,6 @@
     <string name="settings_tun_mode_root_tun">ROOT TUN</string>
     <string name="settings_tun_mode_root_tproxy">ROOT TPROXY</string>
     <string name="settings_tun_device">TUN Device Name</string>
-    <string name="settings_dynamic_notification_summary_root_unsupported">VPN mode only</string>
     <string name="root_settings_title">ROOT Settings</string>
     <string name="root_settings_summary">TUN device name, hotspot client traffic</string>
     <string name="root_section_device">TUN Device</string>
