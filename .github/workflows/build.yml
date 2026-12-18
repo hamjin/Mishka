@@ -6,9 +6,11 @@ on:
       - "**.md"
     branches:
       - main
+      - root
   pull_request:
     branches:
       - main
+      - root
   workflow_dispatch:
 
 concurrency:
