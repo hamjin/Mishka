@@ -14,7 +14,7 @@
     <!-- VPN Notifications -->
     <string name="notification_loading">正在启动…</string>
     <string name="notification_running_title">Mishka 运行中</string>
-    <string name="notification_running_content">VPN 已连接</string>
+    <string name="notification_running_content">模式: %1$s</string>
     <string name="notification_wifi_policy_title">Wi-Fi 自动切换</string>
     <string name="notification_wifi_policy_service_content">等待 Wi-Fi 变化</string>
     <string name="notification_wifi_policy_stop_enter">已匹配 Wi-Fi，代理服务已关闭</string>
@@ -586,7 +586,6 @@
     <string name="settings_tun_mode_root_tun">ROOT TUN</string>
     <string name="settings_tun_mode_root_tproxy">ROOT TPROXY</string>
     <string name="settings_tun_device">TUN 设备名称</string>
-    <string name="settings_dynamic_notification_summary_root_unsupported">VPN 模式专用</string>
     <string name="root_settings_title">ROOT 设置</string>
     <string name="root_settings_summary">TUN 设备名、热点客户端流量</string>
     <string name="root_section_device">TUN 设备</string>

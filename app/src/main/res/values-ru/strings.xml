@@ -14,7 +14,7 @@
     <!-- VPN Notifications -->
     <string name="notification_loading">Запуск…</string>
     <string name="notification_running_title">Mishka работает</string>
-    <string name="notification_running_content">VPN подключён</string>
+    <string name="notification_running_content">Режим: %1$s</string>
     <string name="notification_wifi_policy_title">Автопереключение Wi-Fi</string>
     <string name="notification_wifi_policy_service_content">Ожидание изменений Wi-Fi</string>
     <string name="notification_wifi_policy_stop_enter">Подключен указанный Wi-Fi, служба прокси остановлена</string>
@@ -587,7 +587,6 @@
     <string name="settings_tun_mode_root_tun">ROOT TUN</string>
     <string name="settings_tun_mode_root_tproxy">ROOT TPROXY</string>
     <string name="settings_tun_device">Имя устройства TUN</string>
-    <string name="settings_dynamic_notification_summary_root_unsupported">Только в режиме VPN</string>
     <string name="root_settings_title">Настройки ROOT</string>
     <string name="root_settings_summary">Имя TUN-устройства, трафик клиентов точки доступа</string>
     <string name="root_section_device">Устройство TUN</string>
