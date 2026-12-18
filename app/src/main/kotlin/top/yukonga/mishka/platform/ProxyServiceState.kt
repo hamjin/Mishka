@@ -34,7 +34,7 @@ data class StartupProgress(
 
 /**
  * 全局服务状态桥接。
- * 由 VPN 服务发布，ViewModel 与其他入口读取。
+ * 由代理服务发布，ViewModel 与其他入口读取。
  */
 object ProxyServiceBridge {
     private val stateLock = Any()

@@ -6,6 +6,8 @@ import top.yukonga.mishka.domain.model.resolveSecretOrNull
 
 object RuntimeOverrideBuilder {
 
+    internal const val ROOT_TUN_TABLE = 2022
+    internal const val ROOT_TUN_RULE_INDEX = 9000
     internal const val VPN_TUN_MTU = 9000
     internal const val VPN_GATEWAY = "28.0.0.1"
     internal const val VPN_GATEWAY6 = "3000::1"

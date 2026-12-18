@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.mishka.data.api.MihomoConnectionManager
 import top.yukonga.mishka.platform.PlatformStorage
 import top.yukonga.mishka.platform.StorageKeys
+import top.yukonga.mishka.platform.TunMode
 import top.yukonga.mishka.util.FormatUtils
 
 /**
@@ -52,9 +53,9 @@ class DynamicNotificationManager(
         }
     }
 
-    fun startOrFallbackStatic(storage: PlatformStorage) {
+    fun startOrFallbackStatic(storage: PlatformStorage, mode: TunMode) {
         val isDynamicEnabled = storage.getString(StorageKeys.DYNAMIC_NOTIFICATION, "true") == "true"
-        if (isDynamicEnabled) {
+        if (mode == TunMode.Vpn && isDynamicEnabled) {
             val profileName = storage.getString(StorageKeys.ACTIVE_PROFILE_NAME, "Mishka")
             start(profileName)
         } else {

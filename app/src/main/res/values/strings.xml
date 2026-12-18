@@ -59,7 +59,7 @@
     <!-- Service Errors -->
     <string name="error_vpn_denied">VPN permission denied</string>
     <string name="error_vpn_permission_required">Open Mishka and tap Start to grant VPN permission.</string>
-    <string name="error_vpn_no_selected_apps">Select at least one installed app other than Mishka before starting VPN.</string>
+    <string name="error_vpn_no_selected_apps">Start the proxy after selecting at least one installed app other than Mishka.</string>
     <string name="error_generic_start_failed">Start failed: %1$s</string>
     <string name="error_foreground_failed">Failed to start foreground service: %1$s</string>
     <string name="error_no_active_profile">No active subscription. Please import a subscription before starting the proxy.</string>
@@ -573,4 +573,40 @@
     <string name="meta_age_copy_secret">Copy Secret Key</string>
     <string name="meta_age_copy_public">Copy Public Key</string>
     <string name="meta_age_keygen_failed">Failed to generate key pair</string>
+
+    <string name="error_root_failed">Cannot obtain Root permission</string>
+    <string name="error_tproxy_unsupported">ROOT TPROXY requires kernel xt_TPROXY/xt_socket modules which are not available on this device</string>
+    <string name="home_inbound">Inbound</string>
+    <string name="home_inbound_tproxy">TPROXY:%1$d</string>
+    <string name="settings_tun_mode">Tunnel Mode</string>
+    <string name="settings_tun_vpn_summary">via VpnService</string>
+    <string name="settings_tun_root_tun_summary">Create a TUN interface with root privileges</string>
+    <string name="settings_tun_root_tproxy_summary">iptables TPROXY</string>
+    <string name="settings_tun_mode_vpn">VPN</string>
+    <string name="settings_tun_mode_root_tun">ROOT TUN</string>
+    <string name="settings_tun_mode_root_tproxy">ROOT TPROXY</string>
+    <string name="settings_tun_device">TUN Device Name</string>
+    <string name="settings_dynamic_notification_summary_root_unsupported">VPN mode only</string>
+    <string name="root_settings_title">ROOT Settings</string>
+    <string name="root_settings_summary">TUN device name, hotspot client traffic</string>
+    <string name="root_section_device">TUN Device</string>
+    <string name="root_section_tether">Hotspot</string>
+    <string name="root_tether_mode_title">Hotspot client traffic</string>
+    <string name="root_tether_mode_bypass">Bypass proxy</string>
+    <string name="root_tether_mode_proxy">Through proxy</string>
+    <string name="root_tether_ifaces_title">Hotspot interfaces</string>
+    <string name="root_tether_ifaces_hint">One per line, e.g. wlan2</string>
+    <string name="root_tether_scan">Detect current interfaces</string>
+    <string name="root_tether_scan_scanning">Scanning...</string>
+    <string name="root_tether_scan_empty">No active hotspot interface detected</string>
+    <string name="root_tether_scan_result_title">Detected interfaces</string>
+    <string name="root_tether_tproxy_unavailable_warning">Kernel lacks xt_TPROXY module. Running in fallback path (slower, connections still work). Use a kernel with xt_TPROXY for native TPROXY performance.</string>
+    <string name="root_tproxy_tether_note">TPROXY mode proxies all hotspot traffic via kernel rules; no Bypass/Through toggle needed.</string>
+    <string name="root_tun_jumbo_mtu_title">Jumbo MTU &amp; GSO</string>
+    <string name="root_tun_jumbo_mtu_summary">mtu=9000 with GSO for throughput; disable if fragments drop</string>
+    <string name="root_attach_force_reapply_title">Force re-apply on reconnect</string>
+    <string name="root_attach_force_reapply_summary">Rebuild iptables rules on reattach (only if tether rules drop)</string>
+    <string name="error_root_start_failed">The Root process failed to start. Check superuser access and the kernel log.</string>
+    <string name="error_root_stopped">The Root process or its DNS service has stopped.</string>
+    <string name="root_tproxy_summary">IPv6 and hotspot interfaces</string>
 </resources>

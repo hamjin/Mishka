@@ -57,7 +57,7 @@
     <!-- Service Errors -->
     <string name="error_vpn_denied">VPN 權限遭拒</string>
     <string name="error_vpn_permission_required">請開啟 Mishka，點選「啟動」並授予 VPN 權限</string>
-    <string name="error_vpn_no_selected_apps">請至少選取一個已安裝且不是 Mishka 的應用程式，再啟動 VPN</string>
+    <string name="error_vpn_no_selected_apps">請至少選取一個已安裝且不是 Mishka 的應用程式，再啟動代理</string>
     <string name="error_generic_start_failed">啟動失敗: %1$s</string>
     <string name="error_foreground_failed">前景服務啟動失敗: %1$s</string>
     <string name="error_no_active_profile">沒有可用的訂閱，請先匯入訂閱再啟動代理</string>
@@ -571,4 +571,40 @@
     <string name="meta_age_copy_secret">複製私鑰</string>
     <string name="meta_age_copy_public">複製公鑰</string>
     <string name="meta_age_keygen_failed">產生金鑰組失敗</string>
+
+    <string name="error_root_failed">無法取得 Root 權限</string>
+    <string name="error_tproxy_unsupported">ROOT TPROXY 模式需要核心 xt_TPROXY / xt_socket 模組，目前裝置不支援</string>
+    <string name="home_inbound">入站</string>
+    <string name="home_inbound_tproxy">TPROXY:%1$d</string>
+    <string name="settings_tun_mode">通道模式</string>
+    <string name="settings_tun_vpn_summary">透過 VpnService</string>
+    <string name="settings_tun_root_tun_summary">自建 TUN 裝置</string>
+    <string name="settings_tun_root_tproxy_summary">iptables TPROXY</string>
+    <string name="settings_tun_mode_vpn">VPN</string>
+    <string name="settings_tun_mode_root_tun">ROOT TUN</string>
+    <string name="settings_tun_mode_root_tproxy">ROOT TPROXY</string>
+    <string name="settings_tun_device">TUN 裝置名稱</string>
+    <string name="settings_dynamic_notification_summary_root_unsupported">僅限 VPN 模式</string>
+    <string name="root_settings_title">ROOT 設定</string>
+    <string name="root_settings_summary">TUN 裝置名稱、熱點用戶端流量</string>
+    <string name="root_section_device">TUN 裝置</string>
+    <string name="root_section_tether">熱點</string>
+    <string name="root_tether_mode_title">熱點用戶端流量</string>
+    <string name="root_tether_mode_bypass">繞過代理</string>
+    <string name="root_tether_mode_proxy">經過代理</string>
+    <string name="root_tether_ifaces_title">熱點介面名稱</string>
+    <string name="root_tether_ifaces_hint">每行一筆，例如 wlan2</string>
+    <string name="root_tether_scan">偵測目前介面</string>
+    <string name="root_tether_scan_scanning">掃描中...</string>
+    <string name="root_tether_scan_empty">未偵測到作用中的熱點介面</string>
+    <string name="root_tether_scan_result_title">偵測到以下介面</string>
+    <string name="root_tether_tproxy_unavailable_warning">目前核心缺少 xt_TPROXY 模組，已降級為相容路徑（吞吐量略低，連線仍可用）。如需原生 TPROXY 效能，請更換支援該模組的核心。</string>
+    <string name="root_tproxy_tether_note">TPROXY 模式下所有熱點流量由核心規則自動代理，無需切換「繞過／經過代理」。</string>
+    <string name="root_tun_jumbo_mtu_title">大 MTU 與 GSO</string>
+    <string name="root_tun_jumbo_mtu_summary">mtu=9000 與 GSO 聚合，提升吞吐；丟分段時關閉</string>
+    <string name="root_attach_force_reapply_title">重新連線時強制重建規則</string>
+    <string name="root_attach_force_reapply_summary">重連執行中核心時強制重建 iptables 規則（僅熱點規則遺失時開啟）</string>
+    <string name="error_root_start_failed">Root 程序啟動失敗，請檢查 Root 授權和核心記錄</string>
+    <string name="error_root_stopped">Root 程序或 DNS 服務已停止</string>
+    <string name="root_tproxy_summary">IPv6 和熱點介面</string>
 </resources>

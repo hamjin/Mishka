@@ -27,6 +27,7 @@ import (
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/hub/route"
 	"github.com/metacubex/mihomo/listener"
+	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/listener/inner"
 	"github.com/metacubex/mihomo/listener/sing_tun"
 	"github.com/metacubex/mihomo/log"
@@ -52,6 +53,7 @@ type vpnRequest struct {
 }
 
 type vpnSession struct {
+	root              *rootRuntime
 	ctx               context.Context
 	cancel            context.CancelFunc
 	networkVersion    uint64
@@ -159,6 +161,9 @@ func (s *vpnSession) stop() {
 		if s.started {
 			setCallbacks(nil, 0)
 			tunnel.OnSuspend()
+			if s.root != nil {
+				s.root.close()
+			}
 			if s.controller != nil {
 				s.controller.close()
 			}
@@ -250,17 +255,6 @@ func (s *vpnSession) start(r vpnRequest, tunFD, httpFD int, callbacks uintptr) (
 	if err := unix.Fstat(tunFD, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFCHR {
 		return "", errors.New("invalid VPN TUN descriptor")
 	}
-	controller, err := netip.ParseAddrPort(r.ExternalController)
-	if err != nil || controller.Port() == 0 || !controller.Addr().IsLoopback() {
-		return "", errors.New("controller must be a numeric loopback address and port")
-	}
-	tunOptions, err := r.Tun.options()
-	if err != nil {
-		return "", err
-	}
-	if err := checkWorkDir(r.WorkDir); err != nil {
-		return "", err
-	}
 	if httpFD >= 0 {
 		if accepting, err := unix.GetsockoptInt(httpFD, unix.SOL_SOCKET, unix.SO_ACCEPTCONN); err != nil || accepting == 0 {
 			return "", errors.New("system HTTP fd is not listening")
@@ -279,6 +273,21 @@ func (s *vpnSession) start(r vpnRequest, tunFD, httpFD int, callbacks uintptr) (
 	setCallbacks(s.ctx, callbacks)
 	embedctx.Set(s.ctx)
 	defer embedctx.StartReporting(reportStartup)()
+	return s.startCore(r, tunFD)
+}
+
+func (s *vpnSession) startCore(r vpnRequest, tunFD int) (string, error) {
+	controller, err := netip.ParseAddrPort(r.ExternalController)
+	if err != nil || controller.Port() == 0 || !controller.Addr().IsLoopback() {
+		return "", errors.New("controller must be a numeric loopback address and port")
+	}
+	tunOptions, err := r.Tun.options()
+	if err != nil {
+		return "", err
+	}
+	if err := checkWorkDir(r.WorkDir); err != nil {
+		return "", err
+	}
 	if err := updateNetwork(r.SystemDNS, r.NetworkHandle, &s.networkVersion); err != nil {
 		return "", err
 	}
@@ -296,6 +305,9 @@ func (s *vpnSession) start(r vpnRequest, tunFD, httpFD int, callbacks uintptr) (
 	raw, err := compileRaw(data, r.Override, r.WorkDir)
 	if err != nil {
 		return "", fmt.Errorf("compile: %w", err)
+	}
+	if s.root != nil {
+		s.root.configure(raw, r.Tun)
 	}
 	raw.ExternalController = controller.String()
 	if raw.Secret == "" {
@@ -315,7 +327,13 @@ func (s *vpnSession) start(r vpnRequest, tunFD, httpFD int, callbacks uintptr) (
 		return "", fmt.Errorf("parse config: %w", err)
 	}
 	s.cfg = cfg
-	tunOptions(cfg)
+	if s.root == nil {
+		tunOptions(cfg)
+	}
+	opts := s.sessionTun(cfg.General.Tun, tunFD)
+	if s.root != nil {
+		rootDNSOption(cfg, opts.Enable)
+	}
 	if err = s.ctx.Err(); err != nil {
 		return "", err
 	}
@@ -330,13 +348,27 @@ func (s *vpnSession) start(r vpnRequest, tunFD, httpFD int, callbacks uintptr) (
 		return "", errors.New("bind configured proxy port failed")
 	}
 	embedctx.ReportStartup(embedctx.StartingListeners, "", 0, 0)
-	opts := cfg.General.Tun
-	opts.Enable, opts.FileDescriptor = true, tunFD
-	tun, err := sing_tun.New(opts, tunnel.Tunnel)
-	if err != nil {
-		return "", fmt.Errorf("start TUN: %w", err)
+	if opts.Enable {
+		if s.root != nil {
+			if err := s.root.checkTunTable(); err != nil {
+				return "", err
+			}
+		}
+		tun, err := sing_tun.New(opts, tunnel.Tunnel)
+		if err != nil {
+			return "", fmt.Errorf("start TUN: %w", err)
+		}
+		s.tun = tun
+		if s.root != nil {
+			// 独立进程只运行一轮，在控制 API 开放前发布实际的栈和设备名。
+			listener.LastTunConf = tun.Config()
+		}
 	}
-	s.tun = tun
+	if s.root != nil {
+		if err := s.root.listen(); err != nil {
+			return "", err
+		}
+	}
 	if s.systemListener != nil {
 		h, err := startVPNHTTPListener(s.systemListener, tunnel.Tunnel)
 		if err != nil {
@@ -361,6 +393,12 @@ func (s *vpnSession) start(r vpnRequest, tunFD, httpFD int, callbacks uintptr) (
 		go func() { defer s.geo.Done(); updater.RunGeoUpdater(s.ctx) }()
 	}
 	return raw.Secret, nil
+}
+
+func (s *vpnSession) sessionTun(opts LC.Tun, tunFD int) LC.Tun {
+	opts.Enable = s.root == nil || s.root.Device != ""
+	opts.FileDescriptor = tunFD
+	return opts
 }
 
 func (s *vpnSession) applyConfig(cfg *config.Config, selections map[string]string) error {

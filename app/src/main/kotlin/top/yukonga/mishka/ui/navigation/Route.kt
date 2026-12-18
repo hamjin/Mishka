@@ -43,6 +43,9 @@ sealed interface Route : NavKey {
     data object VpnSettings : Route
 
     @Serializable
+    data object RootSettings : Route
+
+    @Serializable
     data object NetworkSettings : Route
 
     @Serializable

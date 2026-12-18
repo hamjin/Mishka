@@ -38,6 +38,7 @@ import top.yukonga.mishka.platform.NetworkAddressType
 import top.yukonga.mishka.platform.PlatformSystemInfo
 import top.yukonga.mishka.platform.ProxyServiceController
 import top.yukonga.mishka.platform.ProxyState
+import top.yukonga.mishka.platform.TunMode
 import top.yukonga.mishka.platform.StartupProgress
 import top.yukonga.mishka.platform.showToast
 import top.yukonga.mishka.util.FormatUtils
@@ -54,6 +55,7 @@ data class HomeUiState(
     val isRestarting: Boolean = false,
     val mode: String = "--",
     val tunStack: String = "",
+    val tunMode: TunMode = TunMode.Vpn,
     val ipv6: Boolean = false,
     val config: MihomoConfig? = null,
     val subscription: SubscriptionInfo? = null,
@@ -126,7 +128,7 @@ data class ConnectionRate(
     val downloadRate: Long,
 )
 
-/** VPN 网卡与应用进程采样，前台每 2 秒更新。 */
+/** 代理接口与应用进程采样，前台每 2 秒更新。 */
 @Immutable
 data class SystemInfoSnapshot(
     val localIp: String = "--",
@@ -202,6 +204,7 @@ class HomeViewModel(
                         _uiState.value = _uiState.value.copy(
                             isRunning = false,
                             isStarting = true,
+                            tunMode = status.tunMode,
                             isStopping = false,
                             subscription = activeSubscriptionInfo(),
                         )
@@ -213,6 +216,7 @@ class HomeViewModel(
                             isStopping = false,
                             isRestarting = false,
                             isRunning = true,
+                            tunMode = status.tunMode,
                             subscription = activeSubscriptionInfo(),
                         )
                         startTime = if (status.startTime > 0) status.startTime else Clock.System.now().toEpochMilliseconds()
@@ -609,7 +613,8 @@ class HomeViewModel(
         systemInfoJob?.cancel()
         systemInfoJob = pollWhileVisible(2000.milliseconds) {
             val snapshot = withContext(Dispatchers.IO) {
-                val networkInfo = systemInfo.getNetworkInfo()
+                val state = _uiState.value
+                val networkInfo = systemInfo.getNetworkInfo(state.tunMode, state.config?.tun?.device.orEmpty())
                 val cpu = systemInfo.getCpuUsage()
                 val pss = systemInfo.getMemoryUsageBytes()
                 SystemInfoSnapshot(
