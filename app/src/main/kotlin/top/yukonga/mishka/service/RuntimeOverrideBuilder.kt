@@ -1,17 +1,18 @@
 package top.yukonga.mishka.service
 
 import top.yukonga.mishka.domain.model.ConfigurationOverride
+import top.yukonga.mishka.domain.model.DnsOverride
 import top.yukonga.mishka.domain.model.resolveSecretOrNull
 
 object RuntimeOverrideBuilder {
 
     internal const val VPN_TUN_MTU = 9000
-    internal const val VPN_GATEWAY = "172.19.0.1"
-    internal const val VPN_GATEWAY6 = "fdfe:dcba:9876::1"
+    internal const val VPN_GATEWAY = "28.0.0.1"
+    internal const val VPN_GATEWAY6 = "3000::1"
     internal const val VPN_PREFIX = 30
     internal const val VPN_PREFIX6 = 126
-    internal const val VPN_DNS = "172.19.0.2"
-    internal const val VPN_DNS6 = "fdfe:dcba:9876::2"
+    internal const val VPN_DNS = "28.0.0.2"
+    internal const val VPN_DNS6 = "3000::2"
 
     internal fun build(
         userOverride: ConfigurationOverride,
@@ -23,6 +24,10 @@ object RuntimeOverrideBuilder {
             externalController = null,
             secret = userOverride.resolveSecretOrNull(),
             mode = wifiRuntimeMode ?: userOverride.mode,
+            dns = (userOverride.dns ?: DnsOverride()).copy(
+                fakeIpRange = "$VPN_GATEWAY/8",
+                fakeIpRange6 = "$VPN_GATEWAY6/64",
+            ),
         )
     }
 

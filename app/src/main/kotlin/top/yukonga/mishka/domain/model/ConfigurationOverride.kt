@@ -48,6 +48,8 @@ data class DnsOverride(
     @SerialName("nameserver") val nameserver: List<String>? = null,
     @SerialName("fallback") val fallback: List<String>? = null,
     @SerialName("default-nameserver") val defaultNameserver: List<String>? = null,
+    @SerialName("fake-ip-range") val fakeIpRange: String? = null,
+    @SerialName("fake-ip-range6") val fakeIpRange6: String? = null,
     @SerialName("fake-ip-filter") val fakeIpFilter: List<String>? = null,
 )
 
