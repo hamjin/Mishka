@@ -609,5 +609,9 @@
     <string name="root_attach_force_reapply_summary">Rebuild iptables rules on reattach (only if tether rules drop)</string>
     <string name="error_root_start_failed">The Root process failed to start. Check superuser access and the kernel log.</string>
     <string name="error_root_stopped">The Root process or its DNS service has stopped.</string>
-    <string name="root_tproxy_summary">IPv6 and hotspot interfaces</string>
+    <string name="root_tproxy_summary">Performance mode, IPv6 and hotspot interfaces</string>
+    <string name="root_tproxy_performance_title">Performance mode</string>
+    <string name="root_tproxy_performance_summary">Reuse routing decisions for each connection to reduce rule checks.</string>
+    <string name="root_tproxy_performance_limited">The kernel lacks some required features. Affected traffic uses standard rules.</string>
+    <string name="root_tproxy_ipv6_unavailable">The kernel does not support IPv6 TPROXY. IPv6 traffic uses the system network.</string>
 </resources>

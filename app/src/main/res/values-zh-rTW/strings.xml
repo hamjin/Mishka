@@ -607,5 +607,9 @@
     <string name="root_attach_force_reapply_summary">重連執行中核心時強制重建 iptables 規則（僅熱點規則遺失時開啟）</string>
     <string name="error_root_start_failed">Root 程序啟動失敗，請檢查 Root 授權和核心記錄</string>
     <string name="error_root_stopped">Root 程序或 DNS 服務已停止</string>
-    <string name="root_tproxy_summary">IPv6 和熱點介面</string>
+    <string name="root_tproxy_summary">效能模式、IPv6 和熱點介面</string>
+    <string name="root_tproxy_performance_title">效能模式</string>
+    <string name="root_tproxy_performance_summary">沿用連線的分流結果，減少重複比對規則的負擔</string>
+    <string name="root_tproxy_performance_limited">核心未完整支援，受影響的流量會使用一般規則</string>
+    <string name="root_tproxy_ipv6_unavailable">核心不支援 IPv6 TPROXY，IPv6 流量將透過系統網路直接連線</string>
 </resources>

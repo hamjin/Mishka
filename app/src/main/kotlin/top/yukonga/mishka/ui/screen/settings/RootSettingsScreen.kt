@@ -83,6 +83,10 @@ fun RootSettingsScreen(
         mutableStateOf(storage.getString(StorageKeys.VPN_ALLOW_IPV6, "false") == "true")
     }
 
+    var performanceMode by remember {
+        mutableStateOf(storage.getString(StorageKeys.ROOT_TPROXY_PERFORMANCE_MODE, "false") == "true")
+    }
+
     var forceReapply by remember {
         mutableStateOf(storage.getString(StorageKeys.ROOT_ATTACH_FORCE_REAPPLY, "false") == "true")
     }
@@ -103,6 +107,10 @@ fun RootSettingsScreen(
     // xt_TPROXY 内核能力探测结果，仅在 TPROXY submode 或 PROXY 热点模式下显示告警
     val tproxyCapable = storage.getString(StorageKeys.ROOT_TPROXY_KERNEL_CAPABLE, "")
     val showTproxyWarning = tproxyCapable == "false" && (isTproxy || tetherMode == "proxy")
+    val ipv6Unavailable = isTproxy && (tproxyCapable == "false" ||
+            storage.getString(StorageKeys.ROOT_TPROXY_IPV6_CAPABLE, "") == "false")
+    val performanceLimited = isTproxy && performanceMode &&
+            storage.getString(StorageKeys.ROOT_TPROXY_PERFORMANCE_CAPABLE, "") == "false"
 
     val backdrop = rememberBlurBackdrop()
     val blurActive = backdrop != null
@@ -159,11 +167,28 @@ fun RootSettingsScreen(
                                 },
                             )
                         },
+                        if (!isTproxy) null else CardItem("performanceMode") {
+                            SwitchPreference(
+                                title = stringResource(R.string.root_tproxy_performance_title),
+                                summary = stringResource(
+                                    if (performanceLimited) R.string.root_tproxy_performance_limited
+                                    else R.string.root_tproxy_performance_summary
+                                ),
+                                checked = performanceMode,
+                                onCheckedChange = {
+                                    performanceMode = it
+                                    storage.putString(StorageKeys.ROOT_TPROXY_PERFORMANCE_MODE, it.toString())
+                                },
+                            )
+                        },
                         CardItem("allowIpv6") {
                             SwitchPreference(
                                 title = stringResource(R.string.vpn_allow_ipv6),
-                                summary = stringResource(R.string.vpn_allow_ipv6_summary),
-                                checked = allowIpv6,
+                                summary = stringResource(
+                                    if (ipv6Unavailable) R.string.root_tproxy_ipv6_unavailable else R.string.vpn_allow_ipv6_summary
+                                ),
+                                checked = allowIpv6 && !ipv6Unavailable,
+                                enabled = !ipv6Unavailable,
                                 onCheckedChange = {
                                     allowIpv6 = it
                                     storage.putString(StorageKeys.VPN_ALLOW_IPV6, it.toString())

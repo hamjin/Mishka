@@ -607,5 +607,9 @@
     <string name="root_attach_force_reapply_summary">重连运行中内核时强制重建 iptables 规则（仅热点规则丢失时开启）</string>
     <string name="error_root_start_failed">Root 进程启动失败，请检查 Root 授权和内核日志</string>
     <string name="error_root_stopped">Root 进程或 DNS 服务已停止</string>
-    <string name="root_tproxy_summary">IPv6 和热点接口</string>
+    <string name="root_tproxy_summary">性能模式、IPv6 和热点接口</string>
+    <string name="root_tproxy_performance_title">性能模式</string>
+    <string name="root_tproxy_performance_summary">复用连接的分流结果，减少重复匹配规则的开销</string>
+    <string name="root_tproxy_performance_limited">内核支持不完整，受影响的流量使用普通规则</string>
+    <string name="root_tproxy_ipv6_unavailable">内核不支持 IPv6 TPROXY，IPv6 流量将通过系统网络直连</string>
 </resources>

@@ -52,6 +52,7 @@ object StorageKeys {
     const val ROOT_TUN_DEVICE = "root_tun_device"
     const val ROOT_TETHER_MODE = "root_tether_mode"
     const val ROOT_TETHER_IFACES = "root_tether_ifaces"
+    const val ROOT_TPROXY_PERFORMANCE_MODE = "root_tproxy_performance_mode"
 
     // sing-tun jumbo MTU + GSO 开关；默认 true（mtu=9000 + gso=true）
     // 极端 ROM 下 TUN 到上游分片异常时可关（回退 mtu=1500、gso=false）
@@ -64,6 +65,8 @@ object StorageKeys {
     // 路径下有值。UI 读取此 key 决定是否显示「内核不支持 TPROXY，已降级」告警。
     // 空串表示「不适用」（BYPASS 模式 / 未启动过 PROXY）。
     const val ROOT_TPROXY_KERNEL_CAPABLE = "root_tproxy_kernel_capable"
+    const val ROOT_TPROXY_IPV6_CAPABLE = "root_tproxy_ipv6_capable"
+    const val ROOT_TPROXY_PERFORMANCE_CAPABLE = "root_tproxy_performance_capable"
 
     // 代理页设置
     const val PROXY_NODE_SORT_OPTION = "proxy_node_sort_option"

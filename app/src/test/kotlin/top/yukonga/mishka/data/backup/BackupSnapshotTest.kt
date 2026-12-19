@@ -46,8 +46,13 @@ class BackupSnapshotTest {
             StorageKeys.TUN_MODE to "root_tun",
             StorageKeys.ROOT_TETHER_MODE to "proxy",
             StorageKeys.ROOT_TUN_JUMBO_MTU to "false",
+            StorageKeys.ROOT_TPROXY_PERFORMANCE_MODE to "true",
         )
-        val prefs = settings + (StorageKeys.ROOT_TPROXY_KERNEL_CAPABLE to "true")
+        val prefs = settings + mapOf(
+            StorageKeys.ROOT_TPROXY_KERNEL_CAPABLE to "true",
+            StorageKeys.ROOT_TPROXY_IPV6_CAPABLE to "false",
+            StorageKeys.ROOT_TPROXY_PERFORMANCE_CAPABLE to "false",
+        )
         assertEquals(settings, BackupManager.portableStringPrefs(prefs))
     }
 

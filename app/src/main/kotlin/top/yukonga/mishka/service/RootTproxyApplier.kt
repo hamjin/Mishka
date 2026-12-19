@@ -3,6 +3,8 @@ package top.yukonga.mishka.service
 import android.util.Log
 import top.yukonga.mishka.viewmodel.AppProxyMode
 
+internal enum class TproxyRules { Standard, ReplyBypass, Performance }
+
 /**
  * ROOT TPROXY 模式的 netfilter 规则装配。
  *
@@ -44,6 +46,11 @@ internal object RootTproxyApplier {
     private const val CHAIN_PRE = "mishka_tproxy_pre"
     private const val CHAIN_OUT = "mishka_tproxy_out"
     private const val CHAIN_DIVERT = "mishka_tproxy_divert"
+    private const val CHAIN_OUT_NEW = "mishka_tproxy_out_new"
+    private const val CHAIN_TETHER = "mishka_tproxy_tether"
+    private const val CHAIN_TETHER_NEW = "mishka_tproxy_tether_new"
+    private const val CHAIN_CAPTURE = "mishka_tproxy_capture"
+    private val chains = listOf(CHAIN_PRE, CHAIN_OUT, CHAIN_DIVERT, CHAIN_OUT_NEW, CHAIN_TETHER, CHAIN_TETHER_NEW, CHAIN_CAPTURE)
 
     // 仅用于迁移清理旧版本 NAT DNS，不再安装这些链。
     private const val LEGACY_DNS_PRE = "mishka_dns_pre"
@@ -54,11 +61,6 @@ internal object RootTproxyApplier {
 
     /** 生成 `-m comment --comment "mishka:tproxy:<label>"` 片段；追加到 iptables 命令末尾。 */
     private fun tag(label: String): String = "-m comment --comment \"$COMMENT_TAG_PREFIX$label\""
-
-    /**
-     * 探测 xt_TPROXY 支持。复用 [RootTetherHijacker.probeTproxySupport]。
-     */
-    fun probeTproxySupport(): Boolean = RootTetherHijacker.probeTproxySupport()
 
     /**
      * 装配全部 TPROXY 规则。
@@ -78,9 +80,12 @@ internal object RootTproxyApplier {
         mode: AppProxyMode,
         tetherIfaces: List<String>,
         ipv6Enabled: Boolean,
+        ipv4Rules: TproxyRules,
+        ipv6Rules: TproxyRules,
     ) {
-        Log.i(TAG, "apply: appUid=$appUid mode=$mode selected=${selectedUids.size} ifaces=$tetherIfaces ipv6=$ipv6Enabled")
-        val script = buildApplyScript(appUid, selectedUids, mode, tetherIfaces, ipv6Enabled)
+        Log.i(TAG, "apply: appUid=$appUid mode=$mode selected=${selectedUids.size} ifaces=$tetherIfaces " +
+                "v4=$ipv4Rules v6=${ipv6Rules.takeIf { ipv6Enabled }}")
+        val script = buildApplyScript(appUid, selectedUids, mode, tetherIfaces, ipv6Enabled, ipv4Rules, ipv6Rules)
         val code = RootHelper.runRootScriptHeredoc(script, timeoutSeconds = 120)
         check(code == 0) { "ROOT TPROXY installation failed (code=$code); rollback attempted" }
         Log.i(TAG, "apply finished")
@@ -107,9 +112,10 @@ internal object RootTproxyApplier {
         mode: AppProxyMode,
         tetherIfaces: List<String>,
         ipv6Enabled: Boolean,
+        ipv4Rules: TproxyRules = TproxyRules.Standard,
+        ipv6Rules: TproxyRules = TproxyRules.Standard,
     ): String {
-        // ipv6Enabled=false 时全程跳过 ip6tables / ip -6 命令的发射，保证 IPv6 出站走内核原生
-        // 主路由表（设备有 native v6 时直连，无时 ENETUNREACH 让 App 快失败）
+        // 清理覆盖两个地址族，只有新装规则受本次 IPv6 开关和探测结果约束。
         val tables = if (ipv6Enabled) TABLES else V4_ONLY_TABLES
         val sb = StringBuilder()
         sb.appendLine("#!/system/bin/sh")
@@ -135,7 +141,6 @@ internal object RootTproxyApplier {
             """.trimIndent()
         )
         sb.appendLine()
-        sb.appendLine("# === 1. ip rule + route ===")
         sb.appendLine("ip rule add fwmark $MARK/$MASK lookup $TABLE priority $PRIORITY")
         sb.appendLine("ip route add local default dev lo table $TABLE")
         if (ipv6Enabled) {
@@ -144,151 +149,10 @@ internal object RootTproxyApplier {
         }
 
         sb.appendLine()
-        sb.appendLine("# === 2. 自建 chain ===")
         for (t in tables) {
-            sb.appendLine("$t -t mangle -N $CHAIN_PRE")
-            sb.appendLine("$t -t mangle -N $CHAIN_OUT")
-            sb.appendLine("$t -t mangle -N $CHAIN_DIVERT")
+            val rules = if (t == IPT4) ipv4Rules else ipv6Rules
+            Family(sb, t, rules).install(appUid, selectedUids, mode, tetherIfaces)
         }
-
-        sb.appendLine()
-        sb.appendLine("# === 3. DIVERT chain: ESTABLISHED 流快速通道 (MARK + ACCEPT) ===")
-        for (t in tables) {
-            sb.appendLine("$t -t mangle -A $CHAIN_DIVERT -j MARK --set-xmark $MARK/$MASK ${tag("divert-mark")}")
-            sb.appendLine("$t -t mangle -A $CHAIN_DIVERT -j ACCEPT ${tag("divert-accept")}")
-        }
-
-        sb.appendLine()
-        sb.appendLine("# === 4. PREROUTING 主链 (intranet RETURN + LOCAL RETURN + DIVERT + TPROXY) ===")
-        // 即使 TPROXY 重建后 hook 排在前面，也不能重新分类共享 DNS 标记。
-        for (t in tables) {
-            sb.appendLine("$t -t mangle -A $CHAIN_PRE -m mark --mark ${RootDnsApplier.MARK}/${RootDnsApplier.MASK} -j ACCEPT ${tag("pre-dns-accept")}")
-        }
-        appendIntranetReturns(sb, table = "mangle", chain = CHAIN_PRE, tagLabel = "pre-intranet", ipv6Enabled = ipv6Enabled)
-        // 本机接口任一 IP 为 dst 的包：RETURN（mihomo API、系统服务、dns.listen 等本地监听都要放行，避免劫持）
-        sb.appendLine("$IPT4 -t mangle -A $CHAIN_PRE -m addrtype --dst-type LOCAL -j RETURN ${tag("pre-local")} 2>/dev/null || true")
-        if (ipv6Enabled) {
-            sb.appendLine("$IPT6 -t mangle -A $CHAIN_PRE -m addrtype --dst-type LOCAL -j RETURN ${tag("pre-local-v6")} 2>/dev/null || true")
-        }
-        // DIVERT：已有 mihomo accepted socket 的后续包（ESTABLISHED TCP 或复用 UDP socket）跳过 TPROXY，
-        // 仅打 mark 让 fwmark 路由命中 table 2024 投递 socket；避免 TPROXY 重复拦截造成连接中断
-        for (t in tables) {
-            sb.appendLine("$t -t mangle -A $CHAIN_PRE -p tcp -m socket -j $CHAIN_DIVERT ${tag("pre-divert-tcp")}")
-            sb.appendLine("$t -t mangle -A $CHAIN_PRE -p udp -m socket -j $CHAIN_DIVERT ${tag("pre-divert-udp")}")
-        }
-        // lo TPROXY：OUTPUT 打 mark 后经 `local default dev lo` reinject，命中这里 attach mihomo socket
-        for (proto in listOf("tcp", "udp")) {
-            sb.appendLine(
-                "$IPT4 -t mangle -A $CHAIN_PRE -p $proto -i lo -j TPROXY --on-ip 127.0.0.1 --on-port $TPROXY_PORT --tproxy-mark $MARK/$MASK ${
-                    tag(
-                        "pre-tproxy-lo-$proto"
-                    )
-                }"
-            )
-            if (ipv6Enabled) {
-                sb.appendLine(
-                    "$IPT6 -t mangle -A $CHAIN_PRE -p $proto -i lo -j TPROXY --on-ip ::1 --on-port $TPROXY_PORT --tproxy-mark $MARK/$MASK ${
-                        tag(
-                            "pre-tproxy-lo-$proto-v6"
-                        )
-                    }"
-                )
-            }
-        }
-        // tether ifaces：热点客户端转发流量直接 TPROXY
-        for (iface in tetherIfaces) {
-            val esc = RootHelper.escapeShellSingleQuoted(iface)
-            for (proto in listOf("tcp", "udp")) {
-                sb.appendLine(
-                    "$IPT4 -t mangle -A $CHAIN_PRE -p $proto -i $esc -j TPROXY --on-ip 127.0.0.1 --on-port $TPROXY_PORT --tproxy-mark $MARK/$MASK ${
-                        tag(
-                            "pre-tproxy-tether-$proto"
-                        )
-                    }"
-                )
-                if (ipv6Enabled) {
-                    sb.appendLine(
-                        "$IPT6 -t mangle -A $CHAIN_PRE -p $proto -i $esc -j TPROXY --on-ip ::1 --on-port $TPROXY_PORT --tproxy-mark $MARK/$MASK ${
-                            tag(
-                                "pre-tproxy-tether-$proto-v6"
-                            )
-                        }"
-                    )
-                }
-            }
-        }
-
-        sb.appendLine()
-        sb.appendLine("# === 5. OUTPUT 主链 (本机按 AppProxyMode 打 mark) ===")
-        for (t in tables) {
-            // 5a. root 进程放行：mihomo 以 uid=0 (via su) 运行，必须排除否则死循环；
-            //      顺带放行所有 root 工具（adbd / shell 等）
-            sb.appendLine("$t -t mangle -A $CHAIN_OUT -m owner --uid-owner $MIHOMO_BYPASS_UID -j RETURN ${tag("out-bypass-root")}")
-            // 5b. Mishka 自身 app uid 兜底（非必要但多层防御）
-            if (appUid != MIHOMO_BYPASS_UID) {
-                sb.appendLine("$t -t mangle -A $CHAIN_OUT -m owner --uid-owner $appUid -j RETURN ${tag("out-bypass-self")}")
-            }
-            // 5c. 本机地址 / 广播 RETURN（curl localhost / mDNS / DHCP 等，不劫持）
-            sb.appendLine("$t -t mangle -A $CHAIN_OUT -m addrtype --dst-type LOCAL -j RETURN ${tag("out-local")} 2>/dev/null || true")
-            // IPv6 没有广播地址类型，ip6tables 会拒绝该匹配条件。
-            if (t == IPT4) {
-                sb.appendLine("$t -t mangle -A $CHAIN_OUT -m addrtype --dst-type BROADCAST -j RETURN ${tag("out-broadcast")} 2>/dev/null || true")
-            }
-            // DNS 控制面独立于分应用数据代理，由共享规则接管。
-            sb.appendLine("$t -t mangle -A $CHAIN_OUT -p udp --dport 53 -j RETURN ${tag("out-dns-udp")}")
-            sb.appendLine("$t -t mangle -A $CHAIN_OUT -p tcp --dport 53 -j RETURN ${tag("out-dns-tcp")}")
-        }
-        // 5d. 局域网 RETURN
-        appendIntranetReturns(sb, table = "mangle", chain = CHAIN_OUT, tagLabel = "out-intranet", ipv6Enabled = ipv6Enabled)
-
-        // 5d. 按 AppProxyMode 打 mark
-        sb.appendLine("# --- AppProxyMode: $mode ---")
-        when (mode) {
-            AppProxyMode.AllowAll -> {
-                // 全局代理，appUid 上面已经 RETURN
-                for (t in tables) {
-                    for (proto in listOf("tcp", "udp")) {
-                        sb.appendLine("$t -t mangle -A $CHAIN_OUT -p $proto -j MARK --set-xmark $MARK/$MASK ${tag("out-mark-$proto")}")
-                    }
-                }
-            }
-
-            AppProxyMode.AllowSelected -> {
-                // 仅白名单 UID 打 mark，其他默认 RETURN
-                for (uid in selectedUids) {
-                    if (uid == appUid) continue // 避免覆盖 5a 的自绕
-                    for (t in tables) {
-                        for (proto in listOf("tcp", "udp")) {
-                            sb.appendLine(
-                                "$t -t mangle -A $CHAIN_OUT -p $proto -m owner --uid-owner $uid -j MARK --set-xmark $MARK/$MASK ${
-                                    tag(
-                                        "out-mark-uid-$proto"
-                                    )
-                                }"
-                            )
-                        }
-                    }
-                }
-            }
-
-            AppProxyMode.DenySelected -> {
-                // 黑名单 UID RETURN，其余全代理
-                for (uid in selectedUids) {
-                    for (t in tables) {
-                        sb.appendLine("$t -t mangle -A $CHAIN_OUT -m owner --uid-owner $uid -j RETURN ${tag("out-deny-uid")}")
-                    }
-                }
-                for (t in tables) {
-                    for (proto in listOf("tcp", "udp")) {
-                        sb.appendLine("$t -t mangle -A $CHAIN_OUT -p $proto -j MARK --set-xmark $MARK/$MASK ${tag("out-mark-$proto")}")
-                    }
-                }
-            }
-        }
-
-        sb.appendLine()
-        sb.appendLine("# === 6. 挂主链 ===")
-        // DIVERT 已在 CHAIN_PRE 内部（intranet RETURN 之后、TPROXY 之前），外层只挂 CHAIN_PRE
         // 顶层 jump 不打 comment：teardown 的 `-D PREROUTING -j <chain>` 必须与 apply 时的
         // 规则逐参数精确匹配，一旦带上 comment，`-D` 也得原样带同一条 comment 才删得掉
         for (t in tables) {
@@ -320,11 +184,11 @@ internal object RootTproxyApplier {
             removeRule(t, "mangle", "OUTPUT", "-j $CHAIN_OUT")
             removeRule(t, "nat", "PREROUTING", "-j $LEGACY_DNS_PRE")
             removeRule(t, "nat", "OUTPUT", "-j $LEGACY_DNS_OUT")
-            // PRE 引用 DIVERT，必须先清空全部自有链再删除。
-            for (c in listOf(CHAIN_DIVERT, CHAIN_PRE, CHAIN_OUT)) {
+            // 重启时模式可能已切换，先断开两套规则的全部引用再删链。
+            for (c in chains) {
                 sb.appendLine("$t -t mangle -F $c 2>/dev/null || true")
             }
-            for (c in listOf(CHAIN_DIVERT, CHAIN_PRE, CHAIN_OUT)) {
+            for (c in chains) {
                 sb.appendLine("$t -t mangle -X $c 2>/dev/null || true")
             }
             for (c in listOf(LEGACY_DNS_PRE, LEGACY_DNS_OUT)) {
@@ -340,7 +204,7 @@ internal object RootTproxyApplier {
         sb.appendLine("ip -6 route del local default dev lo table $TABLE 2>/dev/null || true")
         if (includeShebang) {
             for (t in TABLES) {
-                sb.appendLine("if $t -t mangle -S 2>/dev/null | grep -Eq '$CHAIN_PRE|$CHAIN_OUT|$CHAIN_DIVERT'; then exit 1; fi")
+                sb.appendLine("if $t -t mangle -S 2>/dev/null | grep -Eq '${chains.joinToString("|")}'; then exit 1; fi")
             }
             for (ip in listOf("ip", "ip -6")) {
                 sb.appendLine("if $ip rule show | grep -Eq '^$PRIORITY:.*fwmark 0x1000000/0x1000000.*lookup $TABLE( |\$)'; then exit 1; fi")
@@ -351,28 +215,128 @@ internal object RootTproxyApplier {
         return sb.toString()
     }
 
-    /**
-     * 往 [chain] 追加局域网/保留网段的 RETURN 规则：
-     * 除 UDP/53 外，所有到 intranet 的流量跳出本链；DNS 已由共享 DNS 规则接管。
-     *
-     * v4/v6 都是必要规则，注入失败必须中止并回滚；
-     * [ipv6Enabled]=false 时跳过 v6 行发射。
-     */
-    private fun appendIntranetReturns(
-        sb: StringBuilder,
-        table: String,
-        chain: String,
-        tagLabel: String,
-        ipv6Enabled: Boolean,
-    ) {
-        for (net in IptablesIntranet.V4) {
-            sb.appendLine("$IPT4 -t $table -A $chain -d $net -p udp ! --dport 53 -j RETURN ${tag(tagLabel)}")
-            sb.appendLine("$IPT4 -t $table -A $chain -d $net ! -p udp -j RETURN ${tag(tagLabel)}")
+    private class Family(private val sb: StringBuilder, xt: String, private val rules: TproxyRules) {
+        private val cmd = "$xt -t mangle"
+        private val ipv6 = xt == IPT6
+        private val fast = rules == TproxyRules.Performance
+        private val host = if (ipv6) "::1" else "127.0.0.1"
+        private val protocols = listOf("tcp", "udp")
+
+        private fun rule(chain: String, args: String, label: String, optional: Boolean = false) {
+            val suffix = if (optional) " 2>/dev/null || true" else ""
+            sb.appendLine("$cmd -A $chain $args ${tag(label)}$suffix")
         }
-        if (ipv6Enabled) {
-            for (net in IptablesIntranet.V6) {
-                sb.appendLine("$IPT6 -t $table -A $chain -d $net -p udp ! --dport 53 -j RETURN ${tag("$tagLabel-v6")}")
-                sb.appendLine("$IPT6 -t $table -A $chain -d $net ! -p udp -j RETURN ${tag("$tagLabel-v6")}")
+
+        fun install(appUid: Int, selectedUids: Set<Int>, mode: AppProxyMode, tetherIfaces: List<String>) {
+            for (chain in listOf(CHAIN_PRE, CHAIN_OUT, CHAIN_DIVERT)) sb.appendLine("$cmd -N $chain")
+            rule(CHAIN_DIVERT, "-j MARK --set-xmark $MARK/$MASK", "divert-mark")
+            rule(CHAIN_DIVERT, "-j ACCEPT", "divert-accept")
+
+            // attach 时数据 hook 可能暂时排在共享 DNS hook 前面。
+            rule(CHAIN_PRE, "-m mark --mark ${RootDnsApplier.MARK}/${RootDnsApplier.MASK} -j ACCEPT", "pre-dns-accept")
+            rule(CHAIN_OUT, "-m owner --uid-owner $MIHOMO_BYPASS_UID -j RETURN", "out-bypass-root")
+            if (appUid != MIHOMO_BYPASS_UID) {
+                rule(CHAIN_OUT, "-m owner --uid-owner $appUid -j RETURN", "out-bypass-self")
+            }
+            for (proto in protocols) {
+                rule(CHAIN_OUT, "-p $proto --dport ${RootDnsApplier.DNS_PORT} -j RETURN", "out-dns-$proto")
+                if (fast) rule(CHAIN_PRE, "-p $proto --dport ${RootDnsApplier.DNS_PORT} -j RETURN", "pre-dns-$proto")
+            }
+            // connmark 由双向共享，回复包不能按原方向的代理决定再投递一次。
+            if (rules != TproxyRules.Standard) {
+                rule(CHAIN_PRE, "-m conntrack --ctdir REPLY -j RETURN", "pre-reply")
+                rule(CHAIN_OUT, "-m conntrack --ctdir REPLY -j RETURN", "out-reply")
+            }
+
+            if (fast) {
+                newFlows(CHAIN_OUT, CHAIN_OUT_NEW)
+                appRules(CHAIN_OUT_NEW, appUid, selectedUids, mode)
+                for (proto in protocols) {
+                    rule(CHAIN_OUT, "-p $proto -m connmark --mark $MARK/$MASK -j MARK --set-xmark $MARK/$MASK", "out-mark-$proto")
+                }
+                performanceIngress(tetherIfaces)
+            } else {
+                bypassDestinations(CHAIN_OUT, localOutput = true)
+                appRules(CHAIN_OUT, appUid, selectedUids, mode)
+                bypassDestinations(CHAIN_PRE, localOutput = false)
+                for (proto in protocols) {
+                    rule(CHAIN_PRE, "-p $proto -m socket -j $CHAIN_DIVERT", "pre-divert-$proto")
+                }
+                capture(CHAIN_PRE, "-i lo ", "pre-tproxy-lo")
+                for (iface in tetherIfaces) {
+                    capture(CHAIN_PRE, "-i ${RootHelper.escapeShellSingleQuoted(iface)} ", "pre-tproxy-tether")
+                }
+            }
+        }
+
+        private fun performanceIngress(tetherIfaces: List<String>) {
+            sb.appendLine("$cmd -N $CHAIN_CAPTURE")
+            // 回环重入沿用 OUTPUT 的包标记，不能把本机放行的连接当成热点新连接。
+            rule(CHAIN_PRE, "-i lo -m mark --mark $MARK/$MASK -j $CHAIN_CAPTURE", "pre-loopback")
+            if (tetherIfaces.isNotEmpty()) {
+                sb.appendLine("$cmd -N $CHAIN_TETHER")
+                for (iface in tetherIfaces) {
+                    rule(CHAIN_PRE, "-i ${RootHelper.escapeShellSingleQuoted(iface)} -j $CHAIN_TETHER", "pre-tether")
+                }
+                newFlows(CHAIN_TETHER, CHAIN_TETHER_NEW)
+                rule(CHAIN_TETHER_NEW, "-j CONNMARK --set-xmark $MARK/$MASK", "tether-mark")
+                rule(CHAIN_TETHER, "-m connmark --mark $MARK/$MASK -j $CHAIN_CAPTURE", "tether-capture")
+            }
+            rule(CHAIN_CAPTURE, "-p tcp -m socket --transparent -j $CHAIN_DIVERT", "pre-divert-tcp")
+            capture(CHAIN_CAPTURE, "", "pre-tproxy")
+        }
+
+        private fun newFlows(parent: String, chain: String) {
+            sb.appendLine("$cmd -N $chain")
+            rule(parent, "-p tcp --syn -m conntrack --ctstate NEW,RELATED -j $chain", "new-tcp")
+            rule(parent, "-p udp -m conntrack --ctstate NEW,RELATED -j $chain", "new-udp")
+            // 重传和未收到回复的 UDP 仍可处于 NEW，重新判断前只清除自有位。
+            rule(chain, "-j CONNMARK --set-xmark 0/$MASK", "reset-decision")
+            bypassDestinations(chain, localOutput = parent == CHAIN_OUT)
+        }
+
+        private fun bypassDestinations(chain: String, localOutput: Boolean) {
+            val label = if (localOutput) "out" else "pre"
+            rule(chain, "-m addrtype --dst-type LOCAL -j RETURN", "$label-local", optional = true)
+            if (localOutput && !ipv6) {
+                rule(chain, "-m addrtype --dst-type BROADCAST -j RETURN", "out-broadcast", optional = true)
+            }
+            // CIDR 匹配失败必须触发回滚，不能把内网地址交给透明代理。
+            for (net in if (ipv6) IptablesIntranet.V6 else IptablesIntranet.V4) {
+                if (fast || localOutput) {
+                    rule(chain, "-d $net -j RETURN", "$label-intranet")
+                } else {
+                    rule(chain, "-d $net -p udp ! --dport 53 -j RETURN", "$label-intranet")
+                    rule(chain, "-d $net ! -p udp -j RETURN", "$label-intranet")
+                }
+            }
+        }
+
+        private fun appRules(chain: String, appUid: Int, selectedUids: Set<Int>, mode: AppProxyMode) {
+            fun mark(owner: String, label: String) {
+                if (fast) {
+                    rule(chain, "${owner}-j CONNMARK --set-xmark $MARK/$MASK", label)
+                } else {
+                    for (proto in protocols) {
+                        rule(chain, "-p $proto ${owner}-j MARK --set-xmark $MARK/$MASK", "$label-$proto")
+                    }
+                }
+            }
+            if (mode == AppProxyMode.AllowSelected) {
+                for (uid in selectedUids) {
+                    if (uid != appUid && uid != MIHOMO_BYPASS_UID) mark("-m owner --uid-owner $uid ", "out-mark-uid")
+                }
+                return
+            }
+            if (mode == AppProxyMode.DenySelected) {
+                for (uid in selectedUids) rule(chain, "-m owner --uid-owner $uid -j RETURN", "out-deny-uid")
+            }
+            mark("", "out-mark")
+        }
+
+        private fun capture(chain: String, input: String, label: String) {
+            for (proto in protocols) {
+                rule(chain, "-p $proto ${input}-j TPROXY --on-ip $host --on-port $TPROXY_PORT --tproxy-mark $MARK/$MASK", "$label-$proto")
             }
         }
     }

@@ -102,39 +102,62 @@ internal object RootTetherHijacker {
         }
     }
 
-    /**
-     * 探测内核是否支持 xt_TPROXY。策略：创建临时 mangle chain，尝试追加一条
-     * TPROXY 规则，以该追加命令的返回码判断；之后清理 chain（失败也忽略）。
-     * 幂等、零副作用，可重复调用。
-     *
-     * **锁争用不等于内核不支持**：抢不到 xtables.lock 时退出码同样非 0（4），与「内核没有
-     * xt_TPROXY」无法从返回码区分。故撞锁退避重试，耗尽仍是锁问题就返回 true 交给 apply 验证
-     * ——误判「支持」只是让 apply 装不上规则并留日志，误判「不支持」会直接打死启动。
-     */
-    fun probeTproxySupport(): Boolean {
-        val probeName = "mishka_probe_${System.currentTimeMillis() % 1_000_000}"
-        val cmd = "$IPT4 -t mangle -N $probeName 2>/dev/null; " +
-                "$IPT4 -t mangle -A $probeName -p tcp -j TPROXY " +
-                "--on-ip 127.0.0.1 --on-port 1 --tproxy-mark 0x1/0x1; " +
-                "rc=\$?; " +
-                "$IPT4 -t mangle -F $probeName 2>/dev/null; " +
-                "$IPT4 -t mangle -X $probeName 2>/dev/null; " +
-                "exit \$rc"
+    // xtables.lock 争用不代表模块缺失。重试耗尽后，必需的 IPv4 仍交给安装验证，
+    // 可选的 IPv6 则等下次启动再探测，避免拖累整个会话。
+    fun probeTproxyRules(ipv6: Boolean, performanceMode: Boolean): TproxyRules? {
+        val cmd = buildProbeScript(ipv6, performanceMode)
         repeat(IPT_LOCK_RETRIES) { attempt ->
-            val r = runWithOutput(cmd, timeoutSeconds = IPT_WAIT_SECONDS + 5L)
+            val r = runWithOutput(cmd, timeoutSeconds = 30)
             if (r.code == 0) {
-                Log.i(TAG, "probeTproxySupport: supported=true code=0 out=${r.output.oneLine()}")
-                return true
+                val rules = TproxyRules.entries.firstOrNull { it.name == r.output.lineSequence().last() }
+                    ?: TproxyRules.Standard
+                Log.i(TAG, "TPROXY probe: ipv6=$ipv6 rules=$rules")
+                return rules
             }
             if (!r.isXtablesLockFailure()) {
-                Log.i(TAG, "probeTproxySupport: supported=false code=${r.code} out=${r.output.oneLine()}")
-                return false
+                Log.w(TAG, "TPROXY unavailable: ipv6=$ipv6 code=${r.code} out=${r.output.oneLine()}")
+                return null
             }
-            Log.w(TAG, "probeTproxySupport: xtables lock busy (attempt ${attempt + 1}/$IPT_LOCK_RETRIES), retrying")
+            Log.w(TAG, "TPROXY probe: xtables lock busy (attempt ${attempt + 1}/$IPT_LOCK_RETRIES)")
             Thread.sleep(IPT_LOCK_RETRY_DELAY_MS)
         }
-        Log.w(TAG, "probeTproxySupport: xtables lock never released, assuming supported (apply will verify)")
-        return true
+        return if (ipv6) null else TproxyRules.Standard
+    }
+
+    internal fun buildProbeScript(ipv6: Boolean, performanceMode: Boolean): String = buildString {
+        val xt = if (ipv6) IPT6 else IPT4
+        val host = if (ipv6) "::1" else "127.0.0.1"
+        val chain = "mishka_probe_\$\$"
+        val rule = "$xt -t mangle -A $chain"
+        // 临时链不挂 hook。只有创建成功才注册清理，避免误删已有链。
+        if (ipv6) {
+            appendLine("ip -6 addr show dev lo | grep -q 'inet6 ::1/' || exit 1")
+            appendLine("ip -6 rule show >/dev/null || exit 1")
+        }
+        appendLine("$xt -t mangle -N $chain || exit \$?")
+        appendLine("trap '$xt -t mangle -F $chain && $xt -t mangle -X $chain' 0")
+        appendLine("trap 'exit 1' HUP INT TERM")
+        for (proto in listOf("tcp", "udp")) {
+            appendLine("$rule -p $proto -m socket -j TPROXY --on-ip $host --on-port 1 --tproxy-mark $TPROXY_MARK/$TPROXY_MASK || exit \$?")
+        }
+        if (ipv6) {
+            appendLine("$rule -m owner --uid-owner 0 -j MARK --set-xmark $TPROXY_MARK/$TPROXY_MASK || exit \$?")
+        }
+        if (performanceMode) {
+            appendLine("if $rule -m conntrack --ctdir REPLY -j RETURN; then")
+            appendLine("    if $rule -p tcp -m socket --transparent -j RETURN &&")
+            appendLine("       $rule -m conntrack --ctstate NEW,RELATED -j CONNMARK --set-xmark $TPROXY_MARK/$TPROXY_MASK &&")
+            appendLine("       $rule -m connmark --mark $TPROXY_MARK/$TPROXY_MASK -j RETURN; then")
+            appendLine("        echo ${TproxyRules.Performance}")
+            appendLine("    else")
+            appendLine("        echo ${TproxyRules.ReplyBypass}")
+            appendLine("    fi")
+            appendLine("else")
+            appendLine("    echo ${TproxyRules.Standard}")
+            appendLine("fi")
+        } else {
+            appendLine("echo ${TproxyRules.Standard}")
+        }
     }
 
     /**

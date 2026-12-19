@@ -414,6 +414,7 @@ class BackupManager(
             StorageKeys.WIFI_POLICY_HIDE_MONITOR_NOTIFICATION, StorageKeys.VPN_BYPASS_PRIVATE_NETWORK,
             StorageKeys.VPN_ALLOW_BYPASS, StorageKeys.VPN_DNS_HIJACKING, StorageKeys.VPN_SYSTEM_PROXY,
             StorageKeys.TUN_MODE, StorageKeys.ROOT_TUN_DEVICE, StorageKeys.ROOT_TUN_JUMBO_MTU,
+            StorageKeys.ROOT_TPROXY_PERFORMANCE_MODE,
             StorageKeys.ROOT_TETHER_MODE, StorageKeys.ROOT_TETHER_IFACES, StorageKeys.ROOT_ATTACH_FORCE_REAPPLY,
             StorageKeys.VPN_ALLOW_IPV6, StorageKeys.EXTERNAL_CONTROL_ALLOWED, StorageKeys.APP_PROXY_MODE,
             StorageKeys.PROXY_NODE_SORT_OPTION, StorageKeys.PROXY_GROUP_SHOW_ICONS, StorageKeys.PROXY_NODE_SINGLE_COLUMN,

@@ -609,5 +609,9 @@
     <string name="error_vpn_no_selected_apps">Выберите хотя бы одно установленное приложение, кроме Mishka.</string>
     <string name="error_root_start_failed">Не удалось запустить процесс Root. Проверьте права суперпользователя и журнал ядра.</string>
     <string name="error_root_stopped">Процесс Root или служба DNS остановлены.</string>
-    <string name="root_tproxy_summary">IPv6 и интерфейсы точки доступа</string>
+    <string name="root_tproxy_summary">Режим производительности, IPv6 и интерфейсы точки доступа</string>
+    <string name="root_tproxy_performance_title">Режим производительности</string>
+    <string name="root_tproxy_performance_summary">Повторно использовать выбранный маршрут для пакетов одного соединения, чтобы реже проверять правила.</string>
+    <string name="root_tproxy_performance_limited">Ядро поддерживает не все необходимые функции. Для части трафика действуют обычные правила.</string>
+    <string name="root_tproxy_ipv6_unavailable">Ядро не поддерживает TPROXY для IPv6. Трафик IPv6 идёт напрямую через системную сеть.</string>
 </resources>

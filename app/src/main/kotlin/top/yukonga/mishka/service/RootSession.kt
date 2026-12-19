@@ -61,6 +61,8 @@ internal class RootSession(
         val appMode: AppProxyMode,
         val selected: Set<Int>,
         val startTime: Long,
+        val ipv4Rules: TproxyRules = TproxyRules.Standard,
+        val ipv6Rules: TproxyRules = TproxyRules.Standard,
     )
 
     @Serializable
@@ -93,16 +95,34 @@ internal class RootSession(
         val selected = AppListProvider(context).resolveUids(storage.getStringSet(StorageKeys.APP_PROXY_PACKAGES, emptySet())) - appUid - 0
         check(appMode != AppProxyMode.AllowSelected || selected.isNotEmpty()) { context.getString(R.string.error_vpn_no_selected_apps) }
         val tether = tetherMode()
-        val needsTproxy = mode == TunMode.RootTproxy || tether == RootTetherHijacker.Mode.PROXY
-        val tproxy = needsTproxy && RootTproxyApplier.probeTproxySupport()
+        val isTproxy = mode == TunMode.RootTproxy
+        val needsTproxy = isTproxy || tether == RootTetherHijacker.Mode.PROXY
+        val performance = isTproxy && storage.getString(StorageKeys.ROOT_TPROXY_PERFORMANCE_MODE, "false") == "true"
+        val ipv6Requested = storage.getString(StorageKeys.VPN_ALLOW_IPV6, "false") == "true"
+        val ipv4Rules = if (needsTproxy) {
+            RootTetherHijacker.probeTproxyRules(ipv6 = false, performanceMode = performance)
+        } else null
+        val tproxy = ipv4Rules != null
         storage.putString(StorageKeys.ROOT_TPROXY_KERNEL_CAPABLE, if (needsTproxy) tproxy.toString() else "")
-        check(mode != TunMode.RootTproxy || tproxy) { context.getString(R.string.error_tproxy_unsupported) }
+        check(!isTproxy || tproxy) { context.getString(R.string.error_tproxy_unsupported) }
+
+        // runner 的监听地址、AAAA 应答与接管规则必须使用同一份探测结果，不能改写 VPN 共用偏好。
+        val ipv6Rules = if (isTproxy) {
+            RootTetherHijacker.probeTproxyRules(ipv6 = true, performanceMode = performance && ipv6Requested)
+        } else null
+        val ipv6 = useIpv6(mode, ipv6Requested, ipv6Rules)
+        if (isTproxy) {
+            storage.putString(StorageKeys.ROOT_TPROXY_IPV6_CAPABLE, (ipv6Rules != null).toString())
+            val accelerated = ipv4Rules == TproxyRules.Performance && (!ipv6 || ipv6Rules == TproxyRules.Performance)
+            storage.putString(StorageKeys.ROOT_TPROXY_PERFORMANCE_CAPABLE, if (performance) accelerated.toString() else "")
+        }
 
         val revision = File(session.workDir)
         val owner = Owner(
             UUID.randomUUID().toString(), bootCount(), subscription, revision.name, session.externalController,
             mode, RootDnsApplier.allocatePort(), tether, interfaces(), tproxy,
-            storage.getString(StorageKeys.VPN_ALLOW_IPV6, "false") == "true", appMode, selected, System.currentTimeMillis(),
+            ipv6, appMode, selected, System.currentTimeMillis(),
+            ipv4Rules ?: TproxyRules.Standard, ipv6Rules ?: TproxyRules.Standard,
         )
         val device = if (mode == TunMode.RootTun) storage.getString(StorageKeys.ROOT_TUN_DEVICE, "Mishka") else ""
         if (mode == TunMode.RootTun) require(validRootInterface(device)) { "Invalid TUN device" }
@@ -190,7 +210,9 @@ internal class RootSession(
         currentCoroutineContext().ensureActive()
         ProxyServiceBridge.updateStartupProgress(StartupProgress(StartupStage.ApplyingRules))
         if (owner.mode == TunMode.RootTproxy) {
-            RootTproxyApplier.apply(appUid, owner.selected, owner.appMode, owner.interfaces, owner.ipv6)
+            RootTproxyApplier.apply(
+                appUid, owner.selected, owner.appMode, owner.interfaces, owner.ipv6, owner.ipv4Rules, owner.ipv6Rules,
+            )
         } else if (!attach || storage.getString(StorageKeys.ROOT_ATTACH_FORCE_REAPPLY, "false") == "true" ||
             !RootTetherHijacker.anyRulesPresent()
         ) {
@@ -285,6 +307,9 @@ internal class RootSession(
 
     companion object {
         private const val TAG = "RootSession"
+
+        internal fun useIpv6(mode: TunMode, requested: Boolean, rules: TproxyRules?): Boolean =
+            requested && (mode != TunMode.RootTproxy || rules != null)
 
         internal fun tunExcludedUids(appUid: Int, mode: AppProxyMode, selected: Set<Int>): List<Int> = when (mode) {
             // 白名单已剔除 root 和自身。再传排除项会让 sing-tun 把两个 UID 之间未选中的应用也纳入接管。
