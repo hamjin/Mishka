@@ -6,23 +6,31 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import top.yukonga.mishka.platform.ProxyServiceStatus
 import top.yukonga.mishka.platform.ProxyState
+import top.yukonga.mishka.platform.TunMode
 import top.yukonga.mishka.platform.canRestore
 import top.yukonga.mishka.platform.rebootedSince
 
 class BootRestoreTest {
     @Test
-    fun restoreRequiresBothOptInAndAPreviouslyRunningSession() {
-        val stopped = ProxyServiceStatus(ProxyState.Stopped)
-        assertTrue(stopped.canRestore(wasRunning = true, enabled = true))
-        assertFalse(stopped.canRestore(wasRunning = false, enabled = true))
-        assertFalse(stopped.canRestore(wasRunning = true, enabled = false))
-        assertTrue(stopped.copy(state = ProxyState.Error).canRestore(wasRunning = true, enabled = true))
+    fun allModesRequireBothOptInAndAPreviouslyRunningSession() {
+        for (mode in TunMode.entries) {
+            val stopped = ProxyServiceStatus(ProxyState.Stopped, tunMode = mode)
+            assertTrue(stopped.canRestore(wasRunning = true, enabled = true))
+            assertFalse(stopped.canRestore(wasRunning = false, enabled = true))
+            assertFalse(stopped.canRestore(wasRunning = true, enabled = false))
+            assertTrue(stopped.copy(state = ProxyState.Error).canRestore(wasRunning = true, enabled = true))
+        }
     }
 
     @Test
-    fun delayedBroadcastCannotRestartAnActiveSession() {
+    fun delayedBroadcastCanSupersedeAttachButCannotRestartAnActiveSession() {
         for (state in listOf(ProxyState.Starting, ProxyState.Running, ProxyState.Stopping)) {
             assertFalse(ProxyServiceStatus(state).canRestore(wasRunning = true, enabled = true))
+        }
+        for (mode in listOf(TunMode.RootTun, TunMode.RootTproxy)) {
+            val attaching = ProxyServiceStatus(ProxyState.Starting, tunMode = mode, attachOnly = true)
+            assertTrue(attaching.canRestore(wasRunning = true, enabled = true))
+            assertFalse(attaching.canRestore(wasRunning = false, enabled = true))
         }
     }
 
@@ -35,11 +43,12 @@ class BootRestoreTest {
     }
 
     @Test
-    fun shutdownPreservesTheRestoreRecordButStopWins() {
-        assertFalse(shouldClearRunning(explicitStop = false, shuttingDown = true))
-        assertTrue(shouldClearRunning(explicitStop = true, shuttingDown = true))
-        assertTrue(shouldClearRunning(explicitStop = true, shuttingDown = false))
-        assertTrue(shouldClearRunning(explicitStop = false, shuttingDown = false))
+    fun shutdownAndFailedAttachPreserveTheRestoreRecordButStopWins() {
+        assertFalse(shouldClearRunning(explicitStop = false, shuttingDown = true, attachOnly = false))
+        assertFalse(shouldClearRunning(explicitStop = false, shuttingDown = false, attachOnly = true))
+        assertTrue(shouldClearRunning(explicitStop = true, shuttingDown = true, attachOnly = true))
+        assertTrue(shouldClearRunning(explicitStop = true, shuttingDown = false, attachOnly = false))
+        assertTrue(shouldClearRunning(explicitStop = false, shuttingDown = false, attachOnly = false))
     }
 
     @Test

@@ -24,5 +24,5 @@ internal enum class RestoreAttempt(val delayMs: Long) {
     fun next(): RestoreAttempt? = entries.getOrNull(ordinal + 1)
 }
 
-internal fun shouldClearRunning(explicitStop: Boolean, shuttingDown: Boolean): Boolean =
-    explicitStop || !shuttingDown
+internal fun shouldClearRunning(explicitStop: Boolean, shuttingDown: Boolean, attachOnly: Boolean): Boolean =
+    explicitStop || (!shuttingDown && !attachOnly)

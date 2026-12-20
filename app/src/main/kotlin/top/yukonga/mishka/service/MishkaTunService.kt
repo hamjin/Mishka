@@ -237,7 +237,7 @@ class MishkaTunService : VpnService() {
             if (activeMode == null) stopSelfResult(command.startId) else activeStartId = command.startId
             return
         }
-        if (restore && activeMode != null) {
+        if (restore && activeMode != null && !attaching) {
             activeStartId = command.startId
             return
         }
@@ -278,7 +278,7 @@ class MishkaTunService : VpnService() {
         }
         val runGeneration = ++generation
         ProxyServiceBridge.updateState(
-            ProxyServiceStatus(ProxyState.Starting, tunMode = mode),
+            ProxyServiceStatus(ProxyState.Starting, tunMode = mode, attachOnly = attachOnly),
             StartupProgress(StartupStage.Preparing),
         )
         val startWakeLock = TransitionWakeLock.acquire(
@@ -320,7 +320,7 @@ class MishkaTunService : VpnService() {
         startJob = job
     }
 
-    // 解锁时物理网络可能还未就绪。留在已创建的前台服务内等待，STOP 仍能取消并使排队的重试失效。
+    // 解锁时物理网络或 su 可能还未就绪。留在已创建的前台服务内等待，STOP 仍能取消并使排队的重试失效。
     private suspend fun retryRestore(retry: RestoreAttempt) {
         if (!stopSession()) {
             stopSelfResult(activeStartId)
@@ -515,8 +515,8 @@ class MishkaTunService : VpnService() {
     }
 
     private suspend fun stopProxy(startId: Int = 0, error: String? = null, explicitStop: Boolean = false) {
-        // stopSession 也用于重建、系统销毁和重试。关机时的 VPN 撤销不能覆盖运行记录。
-        if (shouldClearRunning(explicitStop, shuttingDown)) storage.clearRunning()
+        // stopSession 也用于重建、系统销毁和重试。关机时 VPN 撤销或 ROOT 进程退出不能覆盖运行记录。
+        if (shouldClearRunning(explicitStop, shuttingDown, attaching)) storage.clearRunning()
         if (stopSession()) {
             if (error == null) ProxyServiceBridge.markStoppedUnlessError() else ProxyServiceBridge.markError(error)
         }

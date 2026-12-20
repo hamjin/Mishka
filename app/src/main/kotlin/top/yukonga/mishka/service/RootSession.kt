@@ -1,7 +1,6 @@
 package top.yukonga.mishka.service
 
 import android.content.Context
-import android.provider.Settings
 import android.util.Log
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,6 +23,8 @@ import top.yukonga.mishka.platform.StartupStage
 import top.yukonga.mishka.platform.StorageKeys
 import top.yukonga.mishka.platform.SystemDnsObserver
 import top.yukonga.mishka.platform.TunMode
+import top.yukonga.mishka.platform.bootCount
+import top.yukonga.mishka.platform.rebootedSince
 import top.yukonga.mishka.platform.validRootInterface
 import top.yukonga.mishka.viewmodel.AppProxyMode
 import java.io.File
@@ -81,8 +82,7 @@ internal class RootSession(
     }
 
     private fun readOwner(): Owner = Json.decodeFromString(marker.readText())
-    private fun bootCount() = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
-    private fun rebooted(owner: Owner) = bootCount().let { it >= 0 && owner.boot >= 0 && it != owner.boot }
+    private fun rebooted(owner: Owner) = rebootedSince(owner.boot, context.bootCount())
     private fun tetherMode() = RootTetherHijacker.Mode.from(storage.getString(StorageKeys.ROOT_TETHER_MODE, "bypass"))
     private fun interfaces() = RootTetherHijacker.parseInterfaces(
         storage.getString(StorageKeys.ROOT_TETHER_IFACES, RootTetherHijacker.DEFAULT_IFACES)
@@ -119,7 +119,7 @@ internal class RootSession(
 
         val revision = File(session.workDir)
         val owner = Owner(
-            UUID.randomUUID().toString(), bootCount(), subscription, revision.name, session.externalController,
+            UUID.randomUUID().toString(), context.bootCount(), subscription, revision.name, session.externalController,
             mode, RootDnsApplier.allocatePort(), tether, interfaces(), tproxy,
             ipv6, appMode, selected, System.currentTimeMillis(),
             ipv4Rules ?: TproxyRules.Standard, ipv6Rules ?: TproxyRules.Standard,

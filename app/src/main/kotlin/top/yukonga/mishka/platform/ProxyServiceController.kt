@@ -45,6 +45,7 @@ data class ProxyServiceStatus(
     val errorMessage: String = "",
     val startTime: Long = 0L,
     val tunMode: TunMode = TunMode.Vpn,
+    internal val attachOnly: Boolean = false,
     // 发布方已自行 toast 过 errorMessage，UI 层不要重复提示
     val errorNotified: Boolean = false,
     internal val profileEgress: String? = null,
@@ -336,13 +337,10 @@ class ProxyServiceController(private val context: Context) {
         if (storage.getString(StorageKeys.AUTO_CONNECT_ON_LAUNCH, "false") == "true") {
             startableSubscriptionId()?.let { return launchAutoConnect(it) }
         }
+        // 广播可能晚于首次 onResume。跨开机恢复优先于 ROOT 重连，后者只能接管同次开机的进程。
+        if (storage.wasRunning && rebootedSince(storage.runningBoot, context.bootCount()) && restoreAfterBoot()) return
         if (status.value.state == ProxyState.Stopped && RootSession.pending(context)) {
             startValidated(storage.getString(StorageKeys.ACTIVE_PROFILE_UUID, ""), MishkaTunService.ACTION_ATTACH)
-            return
-        }
-        // 开机广播可能迟于首次 onResume，也可能被系统拦截。仅在确认跨开机时补启动。
-        if (storage.wasRunning && rebootedSince(storage.runningBoot, context.bootCount())) {
-            restoreAfterBoot()
         }
     }
 

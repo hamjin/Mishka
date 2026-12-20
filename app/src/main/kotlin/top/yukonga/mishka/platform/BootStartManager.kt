@@ -58,8 +58,10 @@ internal fun PlatformContext.bootCount(): Int =
 internal fun rebootedSince(previous: Int, current: Int): Boolean =
     previous >= 0 && current >= 0 && previous != current
 
+// ROOT 重连可能只是在清理上次开机残留的进程记录，不能把它当作一次真正的启动。
 internal fun ProxyServiceStatus.canRestore(wasRunning: Boolean, enabled: Boolean): Boolean =
     wasRunning && enabled && when (state) {
         ProxyState.Stopped, ProxyState.Error -> true
-        ProxyState.Starting, ProxyState.Running, ProxyState.Stopping -> false
+        ProxyState.Starting -> attachOnly
+        ProxyState.Running, ProxyState.Stopping -> false
     }
