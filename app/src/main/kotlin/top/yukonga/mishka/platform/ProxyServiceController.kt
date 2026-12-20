@@ -81,6 +81,19 @@ class ProxyServiceController(private val context: Context) {
         return true
     }
 
+    internal fun restoreAfterBoot(): Boolean {
+        if (!status.value.canRestore(storage.wasRunning, BootStartManager(context).isEnabled())) return false
+        return try {
+            val id = prepareVpnStart(null) ?: return false
+            startValidated(id, MishkaTunService.ACTION_RESTORE)
+            true
+        } catch (e: RuntimeException) {
+            // 后台启动被拒时保留恢复记录，首次回到前台仍可按开机计数补启动。
+            Log.e(TAG, "Could not dispatch proxy restore", e)
+            false
+        }
+    }
+
     fun restart(subscriptionId: String? = null): Boolean {
         val id = prepareVpnStart(subscriptionId) ?: return false
         restartValidated(id)
@@ -88,8 +101,8 @@ class ProxyServiceController(private val context: Context) {
     }
 
     /** [id] 已通过订阅和 VPN 校验，别再做一次主线程磁盘 stat。 */
-    private fun startValidated(id: String) {
-        val intent = buildServiceIntent(MishkaTunService.ACTION_START).apply {
+    private fun startValidated(id: String, action: String = MishkaTunService.ACTION_START) {
+        val intent = buildServiceIntent(action).apply {
             putExtra(EXTRA_SUBSCRIPTION_ID, id)
         }
         val handoffToken = TransitionWakeLock.holdHandoff(context, intent)
@@ -256,7 +269,7 @@ class ProxyServiceController(private val context: Context) {
             stop()
         }
         // 防止 Boot/升级路径在订阅或授权缺失时被 BootReceiver 反复触发
-        storage.putString(StorageKeys.SERVICE_WAS_RUNNING, "false")
+        storage.clearRunning()
     }
 
     /** 是否还有可启动的 active 订阅。无副作用，供「删光后该停还是该重启」这类决策使用。 */
@@ -291,11 +304,9 @@ class ProxyServiceController(private val context: Context) {
     fun verifyAndSyncState() {
         // 「打开应用时自动连接」是每次冷启动一次的意图：controller 由 Koin 以 single 提供，
         // 标记随进程存活，因此回前台的后续 onResume 不再触发——否则用户手动停止后切回来又被拉起
-        val autoConnect = !launchAutoConnectConsumed &&
-                storage.getString(StorageKeys.AUTO_CONNECT_ON_LAUNCH, "false") == "true"
+        if (launchAutoConnectConsumed) return
         launchAutoConnectConsumed = true
 
-        val wasRunning = storage.getString(StorageKeys.SERVICE_WAS_RUNNING, "false") == "true"
         val bridgeState = ProxyServiceBridge.state.value.state
 
         // 服务独占代次和状态，VPN 授权被收回时由 onRevoke 排空会话后发布终态。
@@ -309,18 +320,20 @@ class ProxyServiceController(private val context: Context) {
             return
         }
 
-        if (wasRunning) {
-            storage.putString(StorageKeys.SERVICE_WAS_RUNNING, "false")
+        if (storage.getString(StorageKeys.AUTO_CONNECT_ON_LAUNCH, "false") == "true") {
+            startableSubscriptionId()?.let { return launchAutoConnect(it) }
         }
-        if (autoConnect) launchAutoConnect()
+        // 开机广播可能迟于首次 onResume，也可能被系统拦截。仅在确认跨开机时补启动。
+        if (storage.wasRunning && rebootedSince(storage.runningBoot, context.bootCount())) {
+            restoreAfterBoot()
+        }
     }
 
     /**
      * 冷启动时按用户设置自动连接。无可用订阅时静默返回——用户只是打开了 app，不该用错误 toast
      * 打断；VPN 缺授权时弹系统授权框，授权回调（MainActivity 的 launcher）会重新发起启动。
      */
-    private fun launchAutoConnect() {
-        val id = startableSubscriptionId() ?: return
+    private fun launchAutoConnect(id: String) {
         val permissionIntent = VpnService.prepare(context)
         if (permissionIntent == null) {
             startValidated(id)

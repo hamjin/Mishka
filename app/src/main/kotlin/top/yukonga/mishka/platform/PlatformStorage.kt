@@ -7,6 +7,7 @@ import androidx.core.content.edit
 object StorageKeys {
     // 服务状态
     const val SERVICE_WAS_RUNNING = "service_was_running"
+    const val SERVICE_RUNNING_BOOT = "service_running_boot"
 
     // 打开应用时自动连接。与开机自启（BootStartManager 的组件位）相互独立：后者只在关机前
     // 代理在运行时恢复，这个不看上次状态，只要有可用订阅就启动
@@ -81,6 +82,27 @@ object StorageKeys {
 class PlatformStorage(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("mishka_prefs", Context.MODE_PRIVATE)
+
+    internal val wasRunning: Boolean
+        get() = getString(StorageKeys.SERVICE_WAS_RUNNING, "false") == "true"
+
+    internal val runningBoot: Int
+        get() = getString(StorageKeys.SERVICE_RUNNING_BOOT, "").toIntOrNull() ?: -1
+
+    // 两个字段必须同时发布，否则进程重建可能把本次会话误判为上一次开机的残留。
+    internal fun recordRunning(boot: Int) {
+        prefs.edit {
+            putString(StorageKeys.SERVICE_WAS_RUNNING, "true")
+            putString(StorageKeys.SERVICE_RUNNING_BOOT, boot.toString())
+        }
+    }
+
+    internal fun clearRunning() {
+        prefs.edit {
+            putString(StorageKeys.SERVICE_WAS_RUNNING, "false")
+            remove(StorageKeys.SERVICE_RUNNING_BOOT)
+        }
+    }
 
     fun getString(key: String, default: String): String =
         prefs.getString(key, default) ?: default

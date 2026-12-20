@@ -332,6 +332,8 @@
     <string name="settings_auto_connect_summary">開啟應用程式時自動啟動可用訂閱</string>
     <string name="settings_auto_restart">開機後自動重啟</string>
     <string name="settings_auto_restart_summary">開機或應用程式更新後還原上次執行的代理</string>
+    <string name="settings_system_autostart">系統自動啟動權限</string>
+    <string name="settings_system_autostart_summary">請在系統設定中允許 Mishka 在背景自動啟動，否則開機後可能無法恢復代理連線</string>
     <string name="settings_theme_title">外觀與主題</string>
     <string name="settings_theme_group_interface">介面與效果</string>
     <string name="settings_theme_group_navigation">導覽</string>

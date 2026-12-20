@@ -270,6 +270,15 @@ fun SettingsScreen(
                                 },
                             )
                         })
+                        if (isAutoStartEnabled && bootStartManager.hasSystemAutoStartSettings()) {
+                            add(CardItem("systemAutoStart") {
+                                ArrowPreference(
+                                    title = stringResource(R.string.settings_system_autostart),
+                                    summary = stringResource(R.string.settings_system_autostart_summary),
+                                    onClick = bootStartManager::openSystemAutoStartSettings,
+                                )
+                            })
+                        }
                     }
                     add(CardItem("theme") {
                         ArrowPreference(

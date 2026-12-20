@@ -1,11 +1,15 @@
 package top.yukonga.mishka.service
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +29,7 @@ import top.yukonga.mishka.data.database.SelectionDao
 import top.yukonga.mishka.data.repository.OverrideJsonStore
 import top.yukonga.mishka.data.repository.SubscriptionRepositoryImpl
 import top.yukonga.mishka.domain.model.resolveExternalController
+import top.yukonga.mishka.platform.BootStartManager
 import top.yukonga.mishka.platform.PlatformStorage
 import top.yukonga.mishka.platform.ProxyServiceBridge
 import top.yukonga.mishka.platform.ProxyServiceController
@@ -34,6 +39,7 @@ import top.yukonga.mishka.platform.StartupProgress
 import top.yukonga.mishka.platform.StartupStage
 import top.yukonga.mishka.platform.StorageKeys
 import top.yukonga.mishka.platform.SystemDnsObserver
+import top.yukonga.mishka.platform.bootCount
 import top.yukonga.mishka.service.TransitionWakeLock.releaseQuietly
 import top.yukonga.mishka.util.describe
 import java.util.UUID
@@ -58,6 +64,13 @@ class MishkaTunService : VpnService() {
     private val subscriptionRepository: SubscriptionRepositoryImpl by inject()
     private val selectionDao: SelectionDao by inject()
     private var foregroundReady = false
+    @Volatile
+    private var shuttingDown = false
+    private val shutdownReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SHUTDOWN) shuttingDown = true
+        }
+    }
     private var commandJob: Job? = null
     private var notificationRefreshJob: Job? = null
     // Only the command consumer reserves/stops the native session. Teardown takes over after join.
@@ -69,6 +82,7 @@ class MishkaTunService : VpnService() {
         val subscriptionId: String? = null,
         val startId: Int = 0,
         val generation: Long = -1,
+        val restoreAttempt: RestoreAttempt? = null,
         val error: String? = null,
         val ready: ProxyServiceStatus? = null,
         val wakeLock: PowerManager.WakeLock? = null,
@@ -99,24 +113,32 @@ class MishkaTunService : VpnService() {
             stopSelf()
             return
         }
+        ContextCompat.registerReceiver(
+            this, shutdownReceiver, IntentFilter(Intent.ACTION_SHUTDOWN), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         foregroundReady = true
         commandJob = scope.launch {
             lifetime.awaitPredecessor()
             for (command in commands) {
                 try {
                     when (command.action) {
-                        ACTION_START, ACTION_RESTART -> {
-                            if (command.action == ACTION_RESTART) stopSession()
-                            val id = controller.prepareVpnStart(command.subscriptionId)
-                            if (id == null) stopSelfResult(command.startId) else startProxy(id, command.startId)
-                        }
+                        ACTION_START, ACTION_RESTART, ACTION_RESTORE ->
+                            handleStart(command)
 
-                        ACTION_STOP -> stopProxy(command.startId)
-                        ACTION_FAILED -> if (generation == command.generation) stopProxy(activeStartId, command.error)
+                        ACTION_REVOKE -> stopProxy(command.startId)
+                        ACTION_STOP -> stopProxy(command.startId, explicitStop = true)
+                        ACTION_FAILED -> if (generation == command.generation) {
+                            val retry = command.restoreAttempt?.next()
+                            if (retry != null && !shuttingDown && storage.wasRunning) {
+                                retryRestore(retry)
+                            } else {
+                                stopProxy(activeStartId, command.error)
+                            }
+                        }
                         ACTION_READY -> if (generation == command.generation) synchronized(lifecycleLock) {
                             if (!destroyed) {
+                                storage.recordRunning(bootCount())
                                 ProxyServiceBridge.updateState(requireNotNull(command.ready))
-                                storage.putString(StorageKeys.SERVICE_WAS_RUNNING, "true")
                                 dynamicNotification.startOrFallbackStatic(storage)
                             }
                         }
@@ -152,9 +174,10 @@ class MishkaTunService : VpnService() {
         latestStartId = startId
         try {
             val command = when (intent?.action) {
-                ACTION_START, ACTION_STOP, ACTION_RESTART -> VpnCommand(
+                ACTION_START, ACTION_STOP, ACTION_RESTART, ACTION_RESTORE -> VpnCommand(
                     action = requireNotNull(intent.action),
                     subscriptionId = intent.getStringExtra(ProxyServiceController.EXTRA_SUBSCRIPTION_ID),
+                    restoreAttempt = if (intent.action == ACTION_RESTORE) RestoreAttempt.Initial else null,
                     startId = startId,
                     wakeLock = TransitionWakeLock.acquire(
                         this,
@@ -184,7 +207,26 @@ class MishkaTunService : VpnService() {
         return START_STICKY
     }
 
-    private fun startProxy(subscriptionId: String, startId: Int) {
+    private suspend fun handleStart(command: VpnCommand) {
+        if (command.action == ACTION_RESTORE) {
+            // STOP 或另一轮启动可能已经排在重试命令前面。过期命令也不能调用 stopSelfResult。
+            if (command.generation >= 0 && command.generation != generation) return
+            if (reserved) {
+                activeStartId = command.startId
+                return
+            }
+            if (shuttingDown || !storage.wasRunning || !BootStartManager(this).isEnabled()) {
+                stopSelfResult(command.startId)
+                return
+            }
+        }
+        if (command.action == ACTION_RESTART) stopSession()
+        val id = controller.prepareVpnStart(command.subscriptionId)
+        if (id == null) stopSelfResult(command.startId)
+        else startProxy(id, command.startId, command.restoreAttempt)
+    }
+
+    private fun startProxy(subscriptionId: String, startId: Int, restoreAttempt: RestoreAttempt?) {
         activeStartId = startId
         if (reserved) return
         // Reserve before launching so stop() also cancels a start that hasn't entered JNI yet.
@@ -220,6 +262,7 @@ class MishkaTunService : VpnService() {
                     VpnCommand(
                         ACTION_FAILED,
                         generation = runGeneration,
+                        restoreAttempt = restoreAttempt,
                         error = getString(R.string.error_generic_start_failed, e.describe()),
                     )
                 )
@@ -227,6 +270,21 @@ class MishkaTunService : VpnService() {
         }
         job.invokeOnCompletion { startWakeLock.releaseQuietly() }
         startJob = job
+    }
+
+    // 解锁时物理网络 可能还未就绪。留在已创建的前台服务内等待，STOP 仍能取消并使排队的重试失效。
+    private suspend fun retryRestore(retry: RestoreAttempt) {
+        stopSession()
+        val command = VpnCommand(ACTION_RESTORE, startId = activeStartId, generation = generation, restoreAttempt = retry)
+        ProxyServiceBridge.updateState(
+            ProxyServiceStatus(ProxyState.Starting),
+            StartupProgress(StartupStage.Preparing),
+        )
+        Log.i(TAG, "Retrying proxy restore in ${retry.delayMs} ms")
+        startJob = scope.launch {
+            delay(retry.delayMs)
+            commands.trySend(command)
+        }
     }
 
     private suspend fun startSession(subscriptionId: String): ProxyServiceStatus {
@@ -369,11 +427,11 @@ class MishkaTunService : VpnService() {
 
     private suspend fun stopSession() {
         ++generation
+        startJob?.cancel()
         while (true) {
             try {
                 if (reserved) {
                     ProxyServiceBridge.updateState(ProxyServiceStatus(ProxyState.Stopping))
-                    startJob?.cancel()
                     EmbeddedVpnNative.stop() // Interrupt a blocking start before joining it.
                     reserved = false
                 }
@@ -382,7 +440,6 @@ class MishkaTunService : VpnService() {
                 dynamicNotification.stop()
                 revision?.release()
                 revision = null
-                storage.putString(StorageKeys.SERVICE_WAS_RUNNING, "false")
                 return
             } catch (e: CancellationException) {
                 throw e
@@ -395,7 +452,9 @@ class MishkaTunService : VpnService() {
         }
     }
 
-    private suspend fun stopProxy(startId: Int = 0, error: String? = null) {
+    private suspend fun stopProxy(startId: Int = 0, error: String? = null, explicitStop: Boolean = false) {
+        // stopSession 也用于重建、系统销毁和重试。关机时的 VPN 撤销不能覆盖运行记录。
+        if (shouldClearRunning(explicitStop, shuttingDown)) storage.clearRunning()
         stopSession()
         if (error == null) ProxyServiceBridge.markStoppedUnlessError() else ProxyServiceBridge.markError(error)
         // 新的 START 已投递时不能终止承载它的 Service。
@@ -404,6 +463,7 @@ class MishkaTunService : VpnService() {
 
     override fun onDestroy() {
         synchronized(lifecycleLock) { destroyed = true }
+        if (foregroundReady) unregisterReceiver(shutdownReceiver)
         foregroundReady = false
         commands.cancel()
         notificationRefreshJob?.cancel()
@@ -427,7 +487,7 @@ class MishkaTunService : VpnService() {
 
     override fun onRevoke() {
         Log.i(TAG, "VPN revoked by system")
-        commands.trySend(VpnCommand(ACTION_STOP, startId = latestStartId))
+        commands.trySend(VpnCommand(ACTION_REVOKE, startId = latestStartId))
     }
 
     companion object {
@@ -436,6 +496,8 @@ class MishkaTunService : VpnService() {
         const val ACTION_START = "top.yukonga.mishka.START"
         const val ACTION_STOP = "top.yukonga.mishka.STOP"
         const val ACTION_RESTART = "top.yukonga.mishka.RESTART"
+        const val ACTION_RESTORE = "top.yukonga.mishka.RESTORE"
+        private const val ACTION_REVOKE = "vpn-revoke"
         private const val ACTION_READY = "session-ready"
         private const val ACTION_FAILED = "session-failed"
         private const val ACTION_REFRESH = "notification-refresh"

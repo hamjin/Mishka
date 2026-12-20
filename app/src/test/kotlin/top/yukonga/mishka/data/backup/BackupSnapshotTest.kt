@@ -33,6 +33,7 @@ class BackupSnapshotTest {
         val prefs = mapOf(
             StorageKeys.THEME_PALETTE_STYLE to "Vibrant",
             StorageKeys.SERVICE_WAS_RUNNING to "true",
+            StorageKeys.SERVICE_RUNNING_BOOT to "41",
             StorageKeys.WEBDAV_PASSWORD to "private",
         )
 
@@ -55,7 +56,7 @@ class BackupSnapshotTest {
     @Test
     fun standaloneFileDraftRequiresItsConfigEvenWithKnownArchiveEntries() {
         val archive = archive(snapshot(pending = listOf(profile("File"))))
-        assertRejected(archive, "pending/$PROFILE_ID/config.yaml")
+        assertRejected(archive, File("pending/$PROFILE_ID/config.yaml").path)
     }
 
     @Test

@@ -333,6 +333,8 @@
     <string name="settings_auto_connect_summary">Запускать прокси при открытии приложения при наличии рабочего профиля</string>
     <string name="settings_auto_restart">Перезапуск при загрузке</string>
     <string name="settings_auto_restart_summary">Восстанавливать работу прокси после перезагрузки устройства или обновления приложения</string>
+    <string name="settings_system_autostart">Разрешение на автозапуск</string>
+    <string name="settings_system_autostart_summary">Разрешите фоновый автозапуск Mishka в настройках системы, чтобы восстановить подключение к прокси после перезагрузки</string>
     <string name="settings_theme_title">Внешний вид и тема</string>
     <string name="settings_theme_group_interface">Интерфейс и эффекты</string>
     <string name="settings_theme_group_navigation">Навигация</string>

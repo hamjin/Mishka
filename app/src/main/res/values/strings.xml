@@ -334,6 +334,8 @@
     <string name="settings_auto_connect_summary">Start usable profile automatically on launch</string>
     <string name="settings_auto_restart">Restart on Boot</string>
     <string name="settings_auto_restart_summary">Restore the proxy that was running before a reboot or app update</string>
+    <string name="settings_system_autostart">System autostart permission</string>
+    <string name="settings_system_autostart_summary">Allow background autostart for Mishka in system settings so it can restore the proxy after a reboot</string>
     <string name="settings_theme_title">Appearance &amp; Theme</string>
     <string name="settings_theme_group_interface">Interface &amp; Effects</string>
     <string name="settings_theme_group_navigation">Navigation</string>
